@@ -77,10 +77,11 @@ describe('createHandlers without an environment', () => {
     differed depending on how the process was started would make `/mcp` report
     a different server than the one an agent actually gets.
   */
-  it('still lists the nineteen tools, so /mcp shows the server connected', () => {
+  it('still lists the twenty tools, so /mcp shows the server connected', () => {
     const handlers = createHandlers({}, vi.fn() as never);
-    expect(handlers.listTools()).toHaveLength(19);
+    expect(handlers.listTools()).toHaveLength(20);
     expect(handlers.listTools().map((tool) => tool.name)).toContain('project_auto_merge');
+    expect(handlers.listTools().map((tool) => tool.name)).toContain('session_split');
     expect(handlers.listTools().map((tool) => tool.name)).toContain('pr_merge');
   });
 

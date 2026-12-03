@@ -17,6 +17,7 @@ import {
   PR_MERGE_TOOL,
   PR_TOOL,
   PROJECT_AUTO_MERGE_TOOL,
+  SESSION_SPLIT_TOOL,
   PROJECTS_TOOL,
 } from '@shared/ledger-tools';
 import type { CallToolResult } from '@shared/mcp-contract';
@@ -142,6 +143,7 @@ export function createHandlers(
         JIRA_COMMENT_TOOL,
         JIRA_USERS_TOOL,
         PROJECT_AUTO_MERGE_TOOL,
+        SESSION_SPLIT_TOOL,
         APPROVE_TOOL,
       ],
       callTool: async () =>
