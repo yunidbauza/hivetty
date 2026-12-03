@@ -6476,6 +6476,17 @@ export const useEntity = (id: string) =>
   useHiveStore((state) => state.entities[id]);
 
 /**
+ * The label of an entity by id, or `undefined` when there is no id or no such
+ * entity (#369: a split child's parent, for its "split from" marker). A string,
+ * so the row re-renders when the parent is renamed and not on its every status tick.
+ */
+export const useEntityLabel = (id: string | undefined) =>
+  useHiveStore((state) => {
+    const entity = id === undefined ? undefined : state.entities[id];
+    return entity === undefined ? undefined : entityLabel(entity);
+  });
+
+/**
  * Whether a tab the Sessions place would return to has nothing left to show:
  * its row is gone, or its session ended. The bar then lands on the Overmind
  * (ui-store `selectPlace`). `'orch'` is never gone.
