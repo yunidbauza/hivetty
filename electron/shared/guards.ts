@@ -367,7 +367,7 @@ export function parseSpawnRequest(input: unknown): SpawnRequest {
     input,
     ['sessionId', 'projectId', 'cols', 'rows'],
     'spawn',
-    ['task', 'model', 'effort', 'name', 'resume'],
+    ['task', 'model', 'effort', 'name', 'resume', 'parentId', 'fork'],
   );
   return {
     sessionId: assertId(raw.sessionId, 'spawn.sessionId'),
@@ -417,6 +417,17 @@ export function parseSpawnRequest(input: unknown): SpawnRequest {
     ...(raw.resume === undefined
       ? {}
       : { resume: assertBoolean(raw.resume, 'spawn.resume') }),
+    /**
+     * A split's parent (#369): an entity id, never a uuid. Main looks the
+     * parent's conversation up in its own live map, so the renderer names a
+     * row and never a transcript.
+     */
+    ...(raw.parentId === undefined
+      ? {}
+      : { parentId: assertId(raw.parentId, 'spawn.parentId') }),
+    ...(raw.fork === undefined
+      ? {}
+      : { fork: assertBoolean(raw.fork, 'spawn.fork') }),
   };
 }
 

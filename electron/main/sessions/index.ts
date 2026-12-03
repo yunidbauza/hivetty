@@ -306,6 +306,18 @@ interface OpenRequest {
    * this run already owns, and its record is kept by `begin` regardless.
    */
   resume?: boolean;
+  /**
+   * The row this session was split from (#369). Recorded in the history as
+   * lineage; with {@link OpenRequest.fork}, the conversation to fork.
+   */
+  parentId?: string;
+  /**
+   * Fork {@link OpenRequest.parentId}'s live conversation rather than start
+   * blank. The uuid is read from this module's own `transcripts` map, never
+   * from the request. A parent with no live conversation degrades to a plain
+   * spawn that still carries the task.
+   */
+  fork?: boolean;
 }
 
 /**

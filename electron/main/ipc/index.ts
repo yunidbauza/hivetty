@@ -5435,6 +5435,9 @@ export function registerIpcHandlers(
         name: request.name,
         // HIVE-88. Forwarded only here — a restart is never a resume.
         resume: request.resume,
+        // #369: a split's parent, and whether to fork its conversation. Like `resume`, a restart never forwards these.
+        parentId: request.parentId,
+        fork: request.fork,
         files,
       });
     } finally {

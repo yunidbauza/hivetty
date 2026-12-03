@@ -211,6 +211,12 @@ describe('prepareSession (HIVE-235)', () => {
     });
   });
 
+  it("forwards a split's parent and fork flag to open (#369)", async () => {
+    await invoke(CH.ptySpawn, { ...REQUEST, parentId: 'sess-03', fork: true });
+
+    expect(open.mock.calls[0]![0]).toMatchObject({ entityId: 'sess-07', parentId: 'sess-03', fork: true });
+  });
+
   it('leaves the container write to restartOnce on pty:restart, and still hands the paths in', async () => {
     await invoke(CH.ptyRestart, REQUEST);
 

@@ -1333,6 +1333,16 @@ export interface SpawnRequest {
    * of.
    */
   resume?: boolean;
+  /**
+   * The session this one was split from (#369), as an entity id.
+   *
+   * Never a uuid: with {@link SpawnRequest.fork} main resolves the parent's
+   * live conversation from its own map, so nothing the renderer sends lands
+   * on a command line. Also recorded in the session history as lineage.
+   */
+  parentId?: string;
+  /** Start as a fork of {@link SpawnRequest.parentId}'s conversation (#369). */
+  fork?: boolean;
 }
 
 /**

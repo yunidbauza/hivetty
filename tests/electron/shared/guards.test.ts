@@ -63,6 +63,27 @@ describe('parseSpawnRequest', () => {
     ]);
   });
 
+  describe('parentId and fork (#369)', () => {
+    it('passes both through, checked', () => {
+      expect(parseSpawnRequest({ ...validSpawn, parentId: 'sess-03', fork: true })).toEqual({
+        ...validSpawn,
+        parentId: 'sess-03',
+        fork: true,
+      });
+    });
+
+    it('is absent when not sent', () => {
+      const parsed = parseSpawnRequest({ ...validSpawn });
+      expect(parsed).not.toHaveProperty('parentId');
+      expect(parsed).not.toHaveProperty('fork');
+    });
+
+    it('rejects a parent that is not an id, and a fork that is not a flag', () => {
+      expect(() => parseSpawnRequest({ ...validSpawn, parentId: 'a b' })).toThrow(/spawn\.parentId/);
+      expect(() => parseSpawnRequest({ ...validSpawn, fork: 'yes' })).toThrow(/spawn\.fork/);
+    });
+  });
+
   describe('resume (HIVE-88)', () => {
     it('passes a boolean through', () => {
       expect(parseSpawnRequest({ ...validSpawn, resume: true }).resume).toBe(true);
