@@ -81,7 +81,7 @@ const MAIN_ONLY: ReadonlyMap<string, FrameKind> = new Map([
 
 describe('remote contract: coverage', () => {
   it('classifies every channel exactly once for frame kind', () => {
-    expect(entries).toHaveLength(161);
+    expect(entries).toHaveLength(162);
     expect(Object.keys(FRAME_KIND).sort()).toEqual([...Object.values(CH)].sort());
   });
 
@@ -125,11 +125,11 @@ describe('remote contract: frame kinds match the preload bridge', () => {
     expect(frameKindOf(channel)).toBe(expected);
   });
 
-  it('splits 125 call, 6 notify and 30 event', () => {
+  it('splits 125 call, 6 notify and 31 event', () => {
     const tally = { call: 0, notify: 0, event: 0 };
     for (const kind of Object.values(FRAME_KIND)) tally[kind] += 1;
 
-    expect(tally).toEqual({ call: 125, notify: 6, event: 30 });
+    expect(tally).toEqual({ call: 125, notify: 6, event: 31 });
   });
 
   /**
@@ -183,7 +183,12 @@ describe('remote contract: frame kinds match the preload bridge', () => {
       expect(isLocalOnlyEvent(channel)).toBe(true);
     }
 
-    expect([...LOCAL_ONLY_EVENTS]).toEqual([CH.remoteLinkStatus]);
+    /*
+      #369: a split asks the window to spawn a session. Each attached client
+      spawning its own would split one topic into several sessions, so it stays
+      with the process that raised it.
+    */
+    expect([...LOCAL_ONLY_EVENTS]).toEqual([CH.remoteLinkStatus, CH.sessionSplit]);
     // The channels a server may genuinely push are not caught by it.
     expect(isLocalOnlyEvent(CH.ptyData)).toBe(false);
     expect(isLocalOnlyEvent(CH.notificationsNew)).toBe(false);
@@ -202,11 +207,11 @@ describe('remote contract: authorization', () => {
     expect(authorizationOf(channel)).toBe('execute');
   });
 
-  it('grades the 161 as 67 read, 45 mutate and 49 execute', () => {
+  it('grades the 162 as 68 read, 45 mutate and 49 execute', () => {
     const tally = { read: 0, mutate: 0, execute: 0 };
     for (const authz of Object.values(CHANNEL_AUTHORIZATION)) tally[authz] += 1;
 
-    expect(tally).toEqual({ read: 67, mutate: 45, execute: 49 });
+    expect(tally).toEqual({ read: 68, mutate: 45, execute: 49 });
   });
 
   /**

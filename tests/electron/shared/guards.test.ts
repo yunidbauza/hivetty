@@ -40,9 +40,41 @@ import {
   parsePrMerge,
   parseJiraTransitionByName,
   parseSetSessionPluginRequest,
+  parseSessionSplitRequest,
 } from '../../../electron/shared/guards';
+import {
+  SESSION_SPLIT_BRIEF_MAX,
+  SESSION_SPLIT_TOPIC_MAX,
+} from '../../../electron/shared/session-contract';
 
 const validSpawn = { sessionId: 'sess-1', projectId: 'proj-1', cols: 80, rows: 24 };
+
+describe('parseSessionSplitRequest (#369)', () => {
+  it('accepts a fork and a brief, trimmed', () => {
+    expect(parseSessionSplitRequest({ topic: ' open the PR ', mode: 'fork' })).toEqual({
+      topic: 'open the PR',
+      mode: 'fork',
+    });
+    expect(
+      parseSessionSplitRequest({ topic: 't', mode: 'brief', brief: 'found X\nin y.ts' }),
+    ).toEqual({ topic: 't', mode: 'brief', brief: 'found X\nin y.ts' });
+  });
+
+  it.each([
+    ['no topic', { mode: 'fork' }],
+    ['a blank topic', { topic: '  ', mode: 'fork' }],
+    ['a topic over the cap', { topic: 'x'.repeat(SESSION_SPLIT_TOPIC_MAX + 1), mode: 'fork' }],
+    ['an unknown mode', { topic: 't', mode: 'clone' }],
+    ['a brief in fork mode', { topic: 't', mode: 'fork', brief: 'b' }],
+    ['brief mode without a brief', { topic: 't', mode: 'brief' }],
+    ['a blank brief', { topic: 't', mode: 'brief', brief: ' \n ' }],
+    ['a brief over the cap', { topic: 't', mode: 'brief', brief: 'b'.repeat(SESSION_SPLIT_BRIEF_MAX + 1) }],
+    ['a control character in the brief', { topic: 't', mode: 'brief', brief: 'a\u0007b' }],
+    ['an extra key', { topic: 't', mode: 'fork', parentId: 'sess-01' }],
+  ])('refuses %s', (_, input) => {
+    expect(() => parseSessionSplitRequest(input)).toThrow(/sessionSplit/);
+  });
+});
 
 /**
  * The guard matrix story 082 specifies: wrong type, missing field, extra field,

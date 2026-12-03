@@ -106,7 +106,11 @@ import {
   SESSION_MODELS,
   SESSION_NAME_DISPLAY_MAX,
   SESSION_NAME_MAX,
+  SESSION_SPLIT_BRIEF_MAX,
+  SESSION_SPLIT_MODES,
+  SESSION_SPLIT_TOPIC_MAX,
   isSendableSessionName,
+  type SessionSplitRequest,
 } from './session-contract';
 import type {
   SessionNoteRequest,
@@ -810,6 +814,35 @@ export function parseProjectAutoMergeRequest(input: unknown): ProjectAutoMergeRe
     project: assertId(raw.project, 'projectAutoMerge.project'),
     on: raw.on,
   };
+}
+
+/**
+ * `{ topic, mode, brief? }` for the `session_split` tool (#369).
+ *
+ * The topic is one line of plain text. The brief may carry its own line
+ * breaks, as a comment body does, because the launcher flattens them before
+ * they reach a command line. A brief belongs to brief mode alone: sent with a
+ * fork it would be silently dropped, and a model should hear that instead.
+ */
+export function parseSessionSplitRequest(input: unknown): SessionSplitRequest {
+  const raw = assertShape(input, ['topic', 'mode'], 'sessionSplit', ['brief']);
+  const topic = assertText(raw.topic, 'sessionSplit.topic').trim();
+  if (topic === '' || topic.length > SESSION_SPLIT_TOPIC_MAX) {
+    return fail(`sessionSplit.topic: 1 to ${SESSION_SPLIT_TOPIC_MAX} characters`);
+  }
+  const mode = assertOneOf(raw.mode, SESSION_SPLIT_MODES, 'sessionSplit.mode');
+  if (mode === 'fork') {
+    if (raw.brief !== undefined) return fail('sessionSplit.brief: only in brief mode');
+    return { topic, mode };
+  }
+  const brief = raw.brief === undefined ? '' : assertString(raw.brief, 'sessionSplit.brief').trim();
+  if (brief === '' || brief.length > SESSION_SPLIT_BRIEF_MAX) {
+    return fail(`sessionSplit.brief: 1 to ${SESSION_SPLIT_BRIEF_MAX} characters in brief mode`);
+  }
+  if (hasControlCharactersOutsideWhitespace(brief)) {
+    return fail('sessionSplit.brief: control characters are not allowed');
+  }
+  return { topic, mode, brief };
 }
 
 /**

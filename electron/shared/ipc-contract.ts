@@ -145,6 +145,7 @@ import type {
   SessionReadyEvent,
   SessionNameEvent,
   SessionStatusEvent,
+  SessionSplitEvent,
   SessionTerminalEndedEvent,
   SessionTicketIntentEvent,
 } from './session-contract';
@@ -959,6 +960,12 @@ export const CH = {
    */
   sessionTicketIntent: 'session:ticket-intent', // main → renderer
   /**
+   * A session asked to split a side topic into a new session (#369). This
+   * window mints the child; see {@link SessionSplitEvent}. Local-only: an
+   * attached client never sees it, or each would spawn a child of its own.
+   */
+  sessionSplit: 'session:split', // main → renderer
+  /**
    * What a session reports about its own usage (HIVE-79).
    *
    * Its own channel for the reason `session:branch` has one, and more strongly:
@@ -1261,6 +1268,7 @@ export const EVENT_CHANNELS = [
   CH.sessionReady,
   CH.sessionBranch,
   CH.sessionTicketIntent,
+  CH.sessionSplit,
   CH.sessionMetrics,
   CH.sessionForeground,
   CH.sessionTerminalEnded,
@@ -3100,6 +3108,8 @@ export interface HiveBridge {
     onTicketIntent(
       callback: (event: SessionTicketIntentEvent) => void,
     ): () => void;
+    /** A session asked for a split: spawn its child, in the background (#369). */
+    onSplit(callback: (event: SessionSplitEvent) => void): () => void;
     /**
      * A session reported its context and rate-limit usage (HIVE-79).
      *

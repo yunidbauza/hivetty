@@ -263,6 +263,7 @@ export const FRAME_KIND = {
   [CH.sessionBranch]: 'event',
   [CH.sessionReady]: 'event',
   [CH.sessionTicketIntent]: 'event',
+  [CH.sessionSplit]: 'event',
   [CH.sessionMetrics]: 'event',
   [CH.sessionForeground]: 'event',
   [CH.sessionTerminalEnded]: 'event',
@@ -556,6 +557,7 @@ export const CHANNEL_AUTHORIZATION = {
   [CH.sessionBranch]: 'read',
   [CH.sessionReady]: 'read',
   [CH.sessionTicketIntent]: 'read',
+  [CH.sessionSplit]: 'read',
   [CH.sessionMetrics]: 'read',
   [CH.sessionForeground]: 'read',
   [CH.sessionTerminalEnded]: 'read',
@@ -912,7 +914,15 @@ export function isProcessLocal(channel: string): boolean {
  * somewhere would push its own reconnect state down to every client, and each
  * client's header chip would start describing a socket it has no part in.
  */
-export const LOCAL_ONLY_EVENTS: readonly Channel[] = [CH.remoteLinkStatus];
+/*
+  `session:split` (#369) is here for a different reason than the link status,
+  and the list's own effect covers it: a split asks a window to spawn a
+  session, and a spawn is not idempotent. `/clear`'s successor can be minted on
+  every attached client because each one is only a view of one pty; a split
+  forwarded to N clients would spawn N children. It stays with the process
+  that raised it.
+*/
+export const LOCAL_ONLY_EVENTS: readonly Channel[] = [CH.remoteLinkStatus, CH.sessionSplit];
 
 /** Whether `channel` is a push this process raises about itself. */
 export function isLocalOnlyEvent(channel: string): boolean {

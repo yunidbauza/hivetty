@@ -964,3 +964,59 @@ export function spawnRefusal(refusal: MainSpawnRefusal): string {
       return 'pty host unavailable — see the activity feed';
   }
 }
+
+/**
+ * `session_split` (#369): move a side topic into a new session.
+ *
+ * `fork` gives the child the caller's whole conversation (`--resume
+ * --fork-session`); `brief` starts it fresh from a handoff the caller wrote.
+ * The caller is the `x-hive-session` header, never a field here: a parameter
+ * naming the parent is one a model could point at another session.
+ */
+export const SESSION_SPLIT_MODES = ['fork', 'brief'] as const;
+export type SessionSplitMode = (typeof SESSION_SPLIT_MODES)[number];
+
+export interface SessionSplitRequest {
+  /** What the child owns, one sentence. It goes into the child's first prompt. */
+  topic: string;
+  mode: SessionSplitMode;
+  /** Brief mode only, and required there: what was found, where, what is left. */
+  brief?: string;
+}
+
+/** What the receiver answers once main has accepted a split. */
+export interface SessionSplitReply {
+  parentId: string;
+  mode: SessionSplitMode;
+}
+
+/**
+ * Main → this window: spawn the child of `parentId` (#369).
+ *
+ * The renderer owns entity ids, as it does for `/clear`'s successor, so main
+ * hands over what to spawn and the renderer mints the row. `task` is the
+ * child's first prompt, composed by main; `fork` says whether to fork the
+ * parent's conversation, whose uuid main resolves itself at spawn.
+ */
+export interface SessionSplitEvent {
+  parentId: string;
+  task: string;
+  fork: boolean;
+}
+
+/** Thrown by a split handler to refuse with a sentence the model reads (409). */
+export class SessionSplitRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SessionSplitRefused';
+  }
+}
+
+/** The receiver route `session_split` posts to. */
+export const SESSION_SPLIT_PATH = '/sessions/split';
+/** A topic is a sentence, not a document. */
+export const SESSION_SPLIT_TOPIC_MAX = 500;
+/** A brief is a handoff: room for findings and paths, not a transcript. */
+export const SESSION_SPLIT_BRIEF_MAX = 8 * 1024;
+/** The body cap: the two fields above with room for JSON escaping. */
+export const SESSION_SPLIT_MAX_BYTES = 32 * 1024;

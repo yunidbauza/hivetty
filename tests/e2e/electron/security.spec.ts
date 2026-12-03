@@ -1128,6 +1128,13 @@ test('window.hive exposes only the documented verbs', async ({ page }) => {
    * read from the tty main already owns, and `onTerminalEnded` carries how a
    * shell stopped. Neither takes an argument from the renderer, neither names a
    * path, and neither carries a prompt.
+   *
+   * `onSplit` (#369) is the one listener that does carry a prompt, and it is
+   * one the renderer sends straight back: the child's first instruction, which
+   * main composed from the topic the parent's agent wrote. It reaches
+   * `pty:spawn` as `task`, the same field the picker fills with whatever the
+   * user typed, so the renderer learns nothing it could not already send. It
+   * names no path and takes no argument.
    */
   expect(surface.session).toEqual([
     'history',
@@ -1139,6 +1146,7 @@ test('window.hive exposes only the documented verbs', async ({ page }) => {
     'onMetrics',
     'onName',
     'onReady',
+    'onSplit',
     'onStatus',
     'onTerminalEnded',
     'onTicketIntent',

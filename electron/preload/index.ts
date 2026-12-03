@@ -149,6 +149,7 @@ import type {
   SessionReadyEvent,
   SessionNameEvent,
   SessionStatusEvent,
+  SessionSplitEvent,
   SessionTerminalEndedEvent,
   SessionTicketIntentEvent,
 } from '@shared/session-contract';
@@ -853,6 +854,8 @@ const bridge: HiveBridge = {
       subscribe<SessionBranchEvent>(CH.sessionBranch, callback),
     onTicketIntent: (callback: (event: SessionTicketIntentEvent) => void) =>
       subscribe<SessionTicketIntentEvent>(CH.sessionTicketIntent, callback),
+    onSplit: (callback: (event: SessionSplitEvent) => void) =>
+      subscribe<SessionSplitEvent>(CH.sessionSplit, callback),
     onMetrics: (callback: (event: SessionMetricsEvent) => void) =>
       subscribe<SessionMetricsEvent>(CH.sessionMetrics, callback),
     onForeground: (callback: (event: SessionForegroundEvent) => void) =>
