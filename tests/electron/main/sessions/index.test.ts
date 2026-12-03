@@ -1962,14 +1962,18 @@ describe('the history', () => {
   /** The hook runtime's metrics callback, captured when `createSessions` starts it (Pro #273). */
   let onMetrics: ((entityId: string, metrics: SessionMetrics) => void) | undefined;
 
-  const withHistory = (written: Written[], resumable?: Record<string, string>) =>
+  const withHistory = (
+    written: Written[],
+    resumable?: Record<string, string>,
+    newSessionUuid: () => string = () => TEST_UUID,
+  ) =>
     createSessions({
       supervisor,
       send: (channel, payload) =>
         sent.push({ channel, payload: payload as Record<string, unknown> }),
       config: () => CONFIG,
       userDataPath: USER_DATA_PATH,
-      newSessionUuid: () => TEST_UUID,
+      newSessionUuid,
       hooks: {
         envFor: () => ({}),
         start: (opts: { onMetrics: (entityId: string, metrics: SessionMetrics) => void }) => {
@@ -2234,6 +2238,42 @@ describe('the history', () => {
       } finally {
         caps.resume = 'by-id';
       }
+    });
+
+    describe('fork (#369)', () => {
+      const PARENT = '22222222-2222-4222-8222-222222222222';
+      const CHILD = '33333333-3333-4333-8333-333333333333';
+      const CHILD_OPEN = { entityId: 'hero-child', projectId: 'nova-web', cols: 80, rows: 24 };
+
+      it("forks the parent's live conversation under a uuid of its own, task kept, lineage recorded", () => {
+        const written: Written[] = [];
+        const uuids = [PARENT, CHILD];
+        const sessions = withHistory(written, {}, () => uuids.shift()!);
+        sessions.open(OPEN);
+        settle(mintedFor('hero-refresh'));
+        sessions.open({ ...CHILD_OPEN, parentId: 'hero-refresh', fork: true, task: 'own the PR' });
+        settle(mintedFor('hero-child'));
+
+        expect(supervisor.write).toHaveBeenCalledWith(
+          mintedFor('hero-child'),
+          `unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN; claude --resume ${PARENT} --fork-session --session-id ${CHILD} -- 'own the PR' && exit`,
+        );
+        expect(patchesFor(written, 'hero-child')[0]).toMatchObject({
+          parentId: 'hero-refresh',
+          sessionUuid: CHILD,
+          task: 'own the PR',
+        });
+      });
+
+      it('degrades to a plain spawn that keeps the task when the parent has no live conversation', () => {
+        const written: Written[] = [];
+        withHistory(written, {}, () => CHILD).open({ ...CHILD_OPEN, parentId: 'ghost', fork: true, task: 'own the PR' });
+        settle(mintedFor('hero-child'));
+
+        const typed = vi.mocked(supervisor.write).mock.calls.map(([, text]) => text).join('\n');
+        expect(typed).toContain(`--session-id ${CHILD} -- 'own the PR'`);
+        expect(typed).not.toContain('--fork-session');
+      });
     });
 
     it('resumes the conversation the history names, and says nothing twice', () => {

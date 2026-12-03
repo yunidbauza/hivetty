@@ -2475,6 +2475,17 @@ export function createSessions(options: SessionsOptions): Sessions {
     const resume = resumeUuid !== undefined;
     const sessionUuid = resumeUuid ?? newSessionUuid();
     /*
+      A fork (#369) copies the parent's conversation under the fresh uuid
+      above. The parent's uuid comes from this module's own live map, never
+      the renderer. A parent with no live conversation degrades to a plain
+      spawn that still carries the task, and so does a harness that cannot
+      resume by id.
+    */
+    const forkFrom =
+      !resume && request.fork === true && request.parentId !== undefined && adapter.capabilities.resume === 'by-id'
+        ? transcripts.get(request.parentId)?.sessionUuid
+        : undefined;
+    /*
       A resume comes back on what the session last ran (Pro #273): the model and effort its meters last reported,
       over the spawn's pick the renderer still holds. Re-checked by `livePick`, because the history is a file on
       disk and the launcher types these unquoted.
@@ -2557,6 +2568,7 @@ export function createSessions(options: SessionsOptions): Sessions {
       ...(request.name === undefined ? {} : { name: request.name }),
       sessionUuid,
       resume,
+      ...(forkFrom === undefined ? {} : { forkFrom }),
       /*
         One file for every session since HIVE-82: nothing in it varies by
         theme any more, because Claude's is pinned to `dark-ansi` and the
@@ -2688,6 +2700,8 @@ export function createSessions(options: SessionsOptions): Sessions {
         ...(request.name === undefined ? {} : { name: request.name }),
         ...(model === undefined ? {} : { model }),
         ...(effort === undefined ? {} : { effort }),
+        // The split's lineage (#369), so a restored child still says what it came from.
+        ...(request.parentId === undefined ? {} : { parentId: request.parentId }),
       },
       { resume },
     );

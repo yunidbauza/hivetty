@@ -259,6 +259,7 @@ function reviveRecord(raw: unknown): SessionRecord | undefined {
     cwd: text(raw.cwd),
     planFiles: planFileList(raw.planFiles, raw.planFile),
     sessionUuid: text(raw.sessionUuid),
+    parentId: text(raw.parentId),
     pr: prRecord(raw.pr),
     ...(raw.endedBy === 'finished' ? { endedBy: 'finished' as const } : {}),
     endedAt: finite(raw.endedAt),

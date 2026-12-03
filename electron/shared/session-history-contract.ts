@@ -142,6 +142,12 @@ export interface SessionRecord {
    */
   sessionUuid?: string;
   /**
+   * The entity id of the session this one was split from (#369). Lineage
+   * only: what the fleet table's "split from" marker reads after a restart.
+   * Never used to find a conversation.
+   */
+  parentId?: string;
+  /**
    * Set when this record's session ended by declaring itself finished
    * (HIVE-93).
    *
