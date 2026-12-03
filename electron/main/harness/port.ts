@@ -229,6 +229,17 @@ export interface LaunchSpec {
    */
   resume?: boolean;
   /**
+   * Start this session as a fork of another conversation (#369).
+   *
+   * `--resume <forkFrom> --fork-session --session-id <sessionUuid>`: the new
+   * session opens with the parent's whole history under its own pinned uuid,
+   * and the parent's transcript is left as it was. Wins over
+   * {@link LaunchSpec.resume}, and ignored unless both values are uuids — main
+   * resolves this from its own live map, never from the renderer, and the
+   * pattern is the second, local check before it reaches a command line.
+   */
+  forkFrom?: string;
+  /**
    * A settings file to merge on top of the user's own (HIVE-62).
    *
    * Carries the hook configuration that reports session status back to the app.

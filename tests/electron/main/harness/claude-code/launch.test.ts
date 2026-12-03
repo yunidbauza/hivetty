@@ -70,6 +70,33 @@ describe('claudeCodeAdapter.launch equals the pre-port command line (HIVE-234)',
   });
 });
 
+describe('sessionCommand fork (#369)', () => {
+  const UUID = '00000000-0000-4000-8000-000000000000';
+  const PARENT = '11111111-1111-4111-8111-111111111111';
+
+  it('forks the parent into the pinned uuid and keeps the task', () => {
+    expect(sessionCommand('claude', { sessionUuid: UUID, forkFrom: PARENT, task: 'own the PR' })).toBe(
+      `claude --resume ${PARENT} --fork-session --session-id ${UUID} -- 'own the PR' && exit`,
+    );
+  });
+
+  it('ignores a fork parent that is not a uuid', () => {
+    expect(sessionCommand('claude', { sessionUuid: UUID, forkFrom: 'x; rm -rf /' })).toBe(
+      `claude --session-id ${UUID} && exit`,
+    );
+  });
+
+  it('a fork wins over resume', () => {
+    expect(sessionCommand('claude', { sessionUuid: UUID, resume: true, forkFrom: PARENT })).toBe(
+      `claude --resume ${PARENT} --fork-session --session-id ${UUID} && exit`,
+    );
+  });
+
+  it('has nothing to fork into without a uuid of its own', () => {
+    expect(sessionCommand('claude', { forkFrom: PARENT })).toBe('claude && exit');
+  });
+});
+
 describe('sessionCommand identity flags (HIVE-61)', () => {
   const UUID = '00000000-0000-4000-8000-000000000000';
 
