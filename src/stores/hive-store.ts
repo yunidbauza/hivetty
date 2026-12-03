@@ -4224,6 +4224,8 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
           */
           ...(item.namePinned === true ? { namePinned: true } : {}),
           ...(item.ticket === undefined ? {} : { ticket: item.ticket }),
+          // A split's lineage (#369), so a restored child still says where it came from.
+          ...(item.parentId === undefined ? {} : { parentId: item.parentId }),
           ...(item.branch === undefined ? {} : { branch: item.branch }),
           ...(item.cwd === undefined ? {} : { cwd: item.cwd }),
           /*

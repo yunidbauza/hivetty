@@ -3441,6 +3441,17 @@ describe('hive-store', () => {
       return entity && isSession(entity) ? entity.status : undefined;
     };
 
+    it("restores a split child's parent, and invents none (#369)", () => {
+      useHiveStore.getState().hydrateSessions([
+        record({ id: 'sess-02', parentId: 'sess-01' }),
+        record({ id: 'sess-03' }),
+      ]);
+
+      const entities = useHiveStore.getState().entities;
+      expect(entities['sess-02']).toMatchObject({ parentId: 'sess-01' });
+      expect(entities['sess-03']).not.toHaveProperty('parentId');
+    });
+
     it('restores a record that was running as closed, not working', () => {
       // The whole inference: the file says `working`, and it plainly is not.
       useHiveStore.getState().hydrateSessions([record({ status: 'working' })]);
