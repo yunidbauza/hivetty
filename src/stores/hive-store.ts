@@ -2542,8 +2542,15 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
     return id;
   },
 
+  /**
+   * `parentId` is the caller's **terminal** id, the one fixed in its pty's
+   * environment. After a `/clear` the live row over that terminal is the
+   * successor, and the retired row may already be evicted, so the child takes
+   * the successor's project, model and effort. Main still gets the terminal
+   * id: its transcripts are keyed by it, and the fork resolves there.
+   */
   splitSession: ({ parentId, task, fork }) => {
-    const parent = get().entities[parentId];
+    const parent = get().entities[currentSessionIn(get(), parentId)];
     if (parent === undefined || !isSession(parent)) return;
     get().spawnSession(parent.project, task, parent.model, parent.effort, undefined, {
       parentId,
@@ -6480,9 +6487,14 @@ export const useEntity = (id: string) =>
  * entity (#369: a split child's parent, for its "split from" marker). A string,
  * so the row re-renders when the parent is renamed and not on its every status tick.
  */
-export const useEntityLabel = (id: string | undefined) =>
+/**
+ * What a split child's row calls its parent (#369). `parentId` is a terminal
+ * id, so this names the live row over that terminal: after a `/clear`, the
+ * successor rather than the conversation it replaced.
+ */
+export const useSplitParentLabel = (terminalId: string | undefined) =>
   useHiveStore((state) => {
-    const entity = id === undefined ? undefined : state.entities[id];
+    const entity = terminalId === undefined ? undefined : state.entities[currentSessionIn(state, terminalId)];
     return entity === undefined ? undefined : entityLabel(entity);
   });
 
@@ -6850,6 +6862,26 @@ export const useFleetNavOrder = (): string[] =>
  * nobody can see. The stage needs the union: everything the table can reach,
  * then every terminal in the order it started.
  */
+/**
+ * Live split children (#369), for the stage to mount hidden. A child opens in
+ * the background, and a terminal nobody has mounted acks nothing, so main
+ * would pause it at the high-water mark. See `TerminalHost`'s `warmIds`.
+ */
+export const useSplitChildIds = () =>
+  useHiveStore(
+    useShallow((state) =>
+      state.order.filter((id) => {
+        const entity = state.entities[id];
+        return (
+          entity !== undefined &&
+          isSession(entity) &&
+          entity.parentId !== undefined &&
+          !isEnded(entity.status)
+        );
+      }),
+    ),
+  );
+
 export const useTerminalHostIds = () =>
   useHiveStore(
     useShallow((state) => {

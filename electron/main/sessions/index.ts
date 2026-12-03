@@ -119,6 +119,15 @@ export interface SessionsOptions {
    * flow-control window follows the slowest of them; see `PtyIpcOptions`.
    */
   liveSurfaces?: () => Iterable<SurfaceId>;
+  /**
+   * Whether a window on this machine is open to act on a split (#369).
+   *
+   * `session:split` is local-only, so only a window spawns the child. In
+   * server mode there is none, and on macOS it can be closed while sessions
+   * run. Absent means no, so a caller that forgets it refuses rather than
+   * promises a session nothing will open.
+   */
+  localWindow?: () => boolean;
   maxSessions?: number;
   /**
    * The hook pipeline, when the app has one (HIVE-62).
@@ -1149,6 +1158,12 @@ export function createSessions(options: SessionsOptions): Sessions {
       refused anything that is not a live session.
     */
     onSessionSplit: (caller, request) => {
+      if (options.localWindow?.() !== true) {
+        throw new SessionSplitRefused(
+          'no HiveTTY window is open on this machine to start the new session; nothing was spawned. ' +
+            'Tell the person, and keep the topic here until they open the window.',
+        );
+      }
       if (registry.size() >= maxSessions) {
         throw new SessionSplitRefused(spawnRefusal({ reason: 'at-capacity', limit: maxSessions }));
       }
@@ -1159,7 +1174,7 @@ export function createSessions(options: SessionsOptions): Sessions {
       }
       send(CH.sessionSplit, {
         parentId: caller,
-        task: splitTask(request, caller),
+        task: splitTask(request),
         fork: request.mode === 'fork',
       } satisfies SessionSplitEvent);
       return { parentId: caller, mode: request.mode };

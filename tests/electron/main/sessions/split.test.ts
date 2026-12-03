@@ -5,21 +5,36 @@ import { parseSpawnRequest } from '../../../../electron/shared/guards';
 import {
   SESSION_SPLIT_BRIEF_MAX,
   SESSION_SPLIT_TOPIC_MAX,
+  sessionNameFromPrompt,
 } from '../../../../electron/shared/session-contract';
 import { splitTask } from '../../../../electron/main/sessions/split';
 
 describe('splitTask (#369)', () => {
-  it('tells a fork what it owns and that the rest stays with its parent', () => {
-    expect(splitTask({ topic: 'open the PR', mode: 'fork' }, 'sess-01')).toBe(
-      'You were split off from session sess-01 to work only on this: open the PR. ' +
-        'The rest of that conversation stays with sess-01; do not continue it here.',
+  it('tells a fork its topic first, and that the rest of the conversation is not its to continue', () => {
+    expect(splitTask({ topic: 'open the PR', mode: 'fork' })).toBe(
+      'open the PR. You were split off from the conversation above to work only on this; ' +
+        'the rest of it stays in the session it came from, so do not continue it here.',
     );
   });
 
-  it('opens a brief with the handoff, then the task, on one line', () => {
+  it('opens a brief with its topic, then the handoff, on one line', () => {
     expect(
-      splitTask({ topic: 'file the ticket', mode: 'brief', brief: 'retry drops 429s\n\nin hook.ts\tline 4' }, 'sess-01'),
-    ).toBe('Handoff from session sess-01: retry drops 429s in hook.ts line 4. Your task: file the ticket');
+      splitTask({ topic: 'file the ticket', mode: 'brief', brief: 'retry drops 429s\n\nin hook.ts\tline 4' }),
+    ).toBe('file the ticket. Handoff from the session this was split from: retry drops 429s in hook.ts line 4');
+  });
+
+  /*
+    The first prompt names the row until Claude's title arrives, and a parent
+    id such as `sess-01` reads as a ticket key there, which wins over any word.
+    So the prompt carries no id at all, and the topic leads.
+  */
+  it('names the child after its topic, whatever the parent is called', () => {
+    for (const mode of ['fork', 'brief'] as const) {
+      const task = splitTask({ topic: 'retry budget', mode, ...(mode === 'brief' ? { brief: 'see hook.ts' } : {}) });
+
+      expect(task).not.toMatch(/sess-/);
+      expect(sessionNameFromPrompt(task)).toMatch(/^retry-budget/);
+    }
   });
 
   /*
@@ -28,13 +43,12 @@ describe('splitTask (#369)', () => {
     A task that guard refuses is a split the tool already reported as done.
   */
   it('always produces a task the spawn guard accepts, at the largest inputs the split guard allows', () => {
-    const parent = 'sess-' + 'x'.repeat(58);
     const brief = ('found it\n').repeat(SESSION_SPLIT_BRIEF_MAX).slice(0, SESSION_SPLIT_BRIEF_MAX);
     const topic = 't'.repeat(SESSION_SPLIT_TOPIC_MAX);
 
     for (const task of [
-      splitTask({ topic, mode: 'brief', brief }, parent),
-      splitTask({ topic, mode: 'fork' }, parent),
+      splitTask({ topic, mode: 'brief', brief }),
+      splitTask({ topic, mode: 'fork' }),
     ]) {
       expect(() => parseSpawnRequest({ sessionId: 'sess-02', projectId: 'p', cols: 80, rows: 24, task })).not.toThrow();
     }

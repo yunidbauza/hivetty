@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PHRASES } from '@lib/swarm/phrases';
 import { ADVERTISED_VERBS, CONSOLE_VERBS } from '@/types/command';
-import { isAgent, isSession } from '@/types/entity';
+import { entityLabel, isAgent, isSession } from '@/types/entity';
 import type { SessionStatus } from '@/types/entity';
 import {
   STATUS_FILL,
@@ -55,6 +55,8 @@ import {
   currentRowFor,
   useHiveStore,
   useProjectLiveCount,
+  useSplitChildIds,
+  useSplitParentLabel,
   useProjectSessions,
   useReattachEpoch,
   useRemoteLink,
@@ -228,6 +230,54 @@ describe('hive-store', () => {
           'nova-web',
           expect.objectContaining({ task: 'own the PR', parentId: parent, fork: true }),
         );
+      });
+
+      /*
+        Main names the parent by its terminal id, fixed in the pty's
+        environment. After a `/clear` the live row over that terminal is the
+        successor, and the retired row may have been evicted by then.
+      */
+      it('splits from the live successor after a /clear, even once the retired row is gone', () => {
+        vi.mocked(isDesktop).mockReturnValue(true);
+        const terminal = useHiveStore.getState().spawnSession('nova-web', '', 'sonnet', 'low');
+        const state = useHiveStore.getState();
+        const retired = state.entities[terminal];
+        if (retired === undefined || !isSession(retired)) throw new Error('no session');
+        const { [terminal]: _evicted, ...rest } = state.entities;
+        useHiveStore.setState({
+          entities: {
+            ...rest,
+            'sess-successor': { ...retired, id: 'sess-successor', terminalId: terminal, model: 'opus', effort: 'high' },
+          },
+          order: [...state.order.filter((id) => id !== terminal), 'sess-successor'],
+        });
+
+        useHiveStore.getState().splitSession({ parentId: terminal, task: 'own the PR', fork: true });
+
+        const after = useHiveStore.getState();
+        const childId = after.order.at(-1)!;
+        expect(childId).not.toBe('sess-successor');
+        expect(after.entities[childId]).toMatchObject({ project: 'nova-web', model: 'opus', effort: 'high' });
+        // Main keys its transcripts by the terminal, so the fork lookup keeps it.
+        expect(requestSpawn).toHaveBeenLastCalledWith(
+          childId,
+          'nova-web',
+          expect.objectContaining({ parentId: terminal, fork: true }),
+        );
+        const { result } = renderHook(() => useSplitParentLabel(terminal));
+        expect(result.current).toBe(entityLabel(after.entities['sess-successor']!));
+      });
+
+      it('lists the live split children, and only those, for the stage to mount hidden', () => {
+        const parent = useHiveStore.getState().spawnSession('nova-web');
+        useHiveStore.getState().splitSession({ parentId: parent, task: 'a', fork: false });
+        const child = useHiveStore.getState().order.at(-1)!;
+        const { result } = renderHook(() => useSplitChildIds());
+
+        expect(result.current).toEqual([child]);
+
+        act(() => useHiveStore.getState().setSessionStatus(child, 'terminated'));
+        expect(result.current).toEqual([]);
       });
 
       it('does nothing for a parent it does not know', () => {

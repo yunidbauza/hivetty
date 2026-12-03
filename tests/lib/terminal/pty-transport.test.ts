@@ -352,6 +352,30 @@ describe('PtyTransport — flow control', () => {
     expect(bridge.ack).toHaveBeenCalledWith({ sessionId: 'sess-a', seq: 7 });
   });
 
+  /*
+    A session that ran while nothing was mounted, a split child opening in the
+    background (#369), has output main is still holding. Past the high-water
+    mark main paused it, so no live chunk will come to carry an ack. The replay
+    is the only thing the surface parses, so it must ack what it covered, or
+    opening the session never wakes it.
+  */
+  it('acks the replay up to the last batch it covers, once the surface has parsed it', () => {
+    const transport = createPtyTransport('sess-a', 'nova-web');
+    transport.onData(() => {})();
+    pushData('sess-a', 'while-unmounted', 1);
+    pushData('sess-a', 'still-unmounted', 2);
+    expect(bridge.ack).not.toHaveBeenCalled();
+
+    let report: (() => void) | undefined;
+    transport.onData((chunk, parsed) => {
+      if (chunk.includes('while-unmounted')) report = parsed;
+    });
+    expect(bridge.ack).not.toHaveBeenCalled();
+
+    report?.();
+    expect(bridge.ack).toHaveBeenCalledWith({ sessionId: 'sess-a', seq: 2 });
+  });
+
   it('offers no ack for lines it generated itself', () => {
     // A lifecycle notice never crossed the IPC boundary, so there is no
     // outstanding batch to release and acking one would corrupt the window.

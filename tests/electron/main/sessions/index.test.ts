@@ -1587,7 +1587,7 @@ describe('spawn preconditions', () => {
   });
 
   describe('a split (#369)', () => {
-    const splitting = (maxSessions = 24) => {
+    const splitting = (maxSessions = 24, localWindow: () => boolean = () => true) => {
       let onSessionSplit!: (caller: string, request: SessionSplitRequest) => SessionSplitReply;
       const instance = createSessions({
         supervisor,
@@ -1596,6 +1596,7 @@ describe('spawn preconditions', () => {
         userDataPath: USER_DATA_PATH,
         newSessionUuid: () => TEST_UUID,
         maxSessions,
+        localWindow,
         hooks: {
           envFor: () => ({}),
           start: (opts: { onSessionSplit: typeof onSessionSplit }) => {
@@ -1620,9 +1621,24 @@ describe('spawn preconditions', () => {
       expect(sent.filter((entry) => entry.channel === CH.sessionSplit)).toEqual([
         {
           channel: CH.sessionSplit,
-          payload: { parentId: 'hero-refresh', task: splitTask({ topic: 'open the PR', mode: 'fork' }, 'hero-refresh'), fork: true },
+          payload: { parentId: 'hero-refresh', task: splitTask({ topic: 'open the PR', mode: 'fork' }), fork: true },
         },
       ]);
+      instance.dispose();
+    });
+
+    /*
+      Only a local window acts on the push, and the tool tells the model the
+      session is opening. With no window (server mode, or macOS with the
+      window closed) that would be a promise nothing keeps.
+    */
+    it('refuses with a reason the model can relay when no window can open the child', () => {
+      const { instance, split } = splitting(24, () => false);
+      instance.open(OPEN);
+
+      expect(() => split('hero-refresh', { topic: 't', mode: 'brief', brief: 'x' })).toThrow(SessionSplitRefused);
+      expect(() => split('hero-refresh', { topic: 't', mode: 'brief', brief: 'x' })).toThrow(/no HiveTTY window/);
+      expect(sent.filter((entry) => entry.channel === CH.sessionSplit)).toEqual([]);
       instance.dispose();
     });
 

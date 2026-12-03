@@ -28,7 +28,6 @@ import {
   useDelegateTitle,
   useDelegateWord,
   useEntity,
-  useEntityLabel,
   useFleetGroup,
   useHasResumable,
   useFleetNavOrder,
@@ -37,6 +36,7 @@ import {
   usePlanProgress,
   useResumeSession,
   useSessionPr,
+  useSplitParentLabel,
 } from '@stores/hive-store';
 import { useActiveTab, useExpandEnded, useSelId, useSessionsProject, useSetSelId } from '@stores/ui-store';
 
@@ -619,7 +619,7 @@ function SessionTableRow({
   const delegate = useDelegateWord(entity !== undefined && isSession(entity) ? entity : undefined);
   const delegateTitle = useDelegateTitle(entity !== undefined && isSession(entity) ? entity : undefined);
   // A split child's parent, by label (#369); before the guard, as every hook here.
-  const parentLabel = useEntityLabel(entity !== undefined && isSession(entity) ? entity.parentId : undefined);
+  const parentLabel = useSplitParentLabel(entity !== undefined && isSession(entity) ? entity.parentId : undefined);
   /**
    * The row's pull request, resolved from the live GitHub list (HIVE-100).
    *

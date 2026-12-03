@@ -71,6 +71,38 @@ describe('TerminalHost', () => {
     expect(surfaces()).toHaveLength(1);
   });
 
+  /*
+    A split's child opens in the background (#369). Unmounted, nothing parses
+    its output, so nothing acks it, and main pauses the pty at the high-water
+    mark: the child would stop working until someone looked. Mounted hidden,
+    it has a real reader while the person stays where they were.
+  */
+  it('mounts a warm entry hidden, before its first visit, without taking the screen', () => {
+    const { rerender } = render(
+      <TerminalHost entries={entries} activeId="orch" palette={TERM} />,
+    );
+
+    rerender(
+      <TerminalHost entries={entries} activeId="orch" warmIds={['webhooks']} palette={TERM} />,
+    );
+
+    expect(terminalInstances).toHaveLength(2);
+    const visible = surfaces().filter((node) => node.style.display !== 'none');
+    expect(visible).toHaveLength(1);
+
+    // Visiting it later reuses that instance rather than building a second.
+    rerender(
+      <TerminalHost entries={entries} activeId="webhooks" warmIds={['webhooks']} palette={TERM} />,
+    );
+    expect(terminalInstances).toHaveLength(2);
+  });
+
+  it('ignores a warm id with no entry', () => {
+    render(<TerminalHost entries={entries} activeId="orch" warmIds={['gone']} palette={TERM} />);
+
+    expect(terminalInstances).toHaveLength(1);
+  });
+
   it('keeps a visited terminal alive after switching away', () => {
     const { rerender } = render(
       <TerminalHost entries={entries} activeId="orch" palette={TERM} />,

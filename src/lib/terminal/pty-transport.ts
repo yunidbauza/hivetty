@@ -615,7 +615,21 @@ function createTransport(
        * arriving mid-replay would otherwise be delivered ahead of the history it
        * follows.
        */
-      if (channel.buffer.length > 0) cb(channel.buffer.join(''));
+      /*
+        The replay acks the last batch it covers (#369). Output that arrived
+        while nothing was mounted is still held by main, and past the
+        high-water mark main paused the pty, so no live chunk will come to
+        carry an ack. Without this, opening a session that ran unmounted
+        would never wake it. Chunks the cap already evicted are acked with it:
+        nothing will ever render them.
+      */
+      if (channel.buffer.length > 0) {
+        const covered = channel.lastSeq;
+        cb(
+          channel.buffer.join(''),
+          covered === null ? undefined : () => pty().ack({ sessionId: entityId, seq: covered }),
+        );
+      }
 
       channel.subscribers.add(cb);
 

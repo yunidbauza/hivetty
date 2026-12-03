@@ -17,9 +17,16 @@ const oneLine = (text: string): string => text.replaceAll(/\s+/g, ' ').trim();
  * would come after the tool had already told the model the split worked. The
  * topic and brief caps in `session-contract.ts` are sized so the longest task
  * this can build stays under that guard's text cap; `split.test.ts` proves it.
+ *
+ * **The topic leads, and no session id appears.** This prompt names the row
+ * until Claude's own title arrives (`sessionNameFromPrompt`), which reads the
+ * first words and lets a ticket-shaped token win outright. A parent id such as
+ * `sess-01` is ticket-shaped, so naming the parent here named the child
+ * `SESS-01`. A fork already holds the parent's whole conversation, and a brief
+ * says what it needs in its own words.
  */
-export const splitTask = (request: SessionSplitRequest, parentId: string): string =>
+export const splitTask = (request: SessionSplitRequest): string =>
   request.mode === 'fork'
-    ? `You were split off from session ${parentId} to work only on this: ${oneLine(request.topic)}. ` +
-      `The rest of that conversation stays with ${parentId}; do not continue it here.`
-    : `Handoff from session ${parentId}: ${oneLine(request.brief ?? '')}. Your task: ${oneLine(request.topic)}`;
+    ? `${oneLine(request.topic)}. You were split off from the conversation above to work only on this; ` +
+      'the rest of it stays in the session it came from, so do not continue it here.'
+    : `${oneLine(request.topic)}. Handoff from the session this was split from: ${oneLine(request.brief ?? '')}`;
