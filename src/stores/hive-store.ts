@@ -190,6 +190,7 @@ import {
   SESSION_EFFORTS,
   SESSION_MODELS,
   type SessionNameOrigin,
+  type SessionSplitEvent,
 } from '@shared/session-contract';
 import type {
   SessionHistoryEntry,
@@ -403,6 +404,16 @@ export type PrSource =
  * session on the correct card, not right enough to rewrite what the row is
  * called while the user is looking at it.
  */
+/** What makes a spawn a split's child (#369). All optional; absent is an ordinary spawn. */
+export interface SpawnSessionOptions {
+  /** The row it was split from. Recorded on the entity and sent to main as lineage. */
+  parentId?: string;
+  /** Fork the parent's conversation rather than start blank. */
+  fork?: boolean;
+  /** `false` leaves the person where they are; the row appears in the fleet without taking the stage. */
+  focus?: boolean;
+}
+
 export interface SetSessionTicketOptions {
   /**
    * How the key was learned. Defaults to `'prompt'`, the spoken-intent
@@ -686,7 +697,18 @@ interface HiveState {
     effort?: Effort,
     /** The Jira issue this session is being started for (HIVE-73). */
     ticket?: string,
+    /**
+     * A split's child (#369): its parent, whether to fork the parent's
+     * conversation, and `focus: false` to leave the person where they are.
+     */
+    options?: SpawnSessionOptions,
   ) => string;
+  /**
+   * A session asked to split a side topic off (#369): spawn its child on the
+   * parent's own project, model and effort, in the background. A parent this
+   * store does not hold is ignored, since there is nothing to inherit from.
+   */
+  splitSession: (event: SessionSplitEvent) => void;
   /**
    * Open a terminal in a project: a login shell with no Claude typed into it
    * (terminals). The entity is created at once; on desktop the spawn is asked
@@ -2305,7 +2327,7 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
    * no store subscribes to the other. That keeps the dependency one-way and
    * makes the cross-store effect visible at the call site.
    */
-  spawnSession: (projectId, task, model, effort, ticket) => {
+  spawnSession: (projectId, task, model, effort, ticket, options = {}) => {
     const id = nextSessionId(get().entities);
     // Resolved once: the seed transcript quotes them back, so a default applied
     // in two places could print one model and record another.
@@ -2343,6 +2365,8 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
        * absent one, and the store's snapshots are compared in tests.
        */
       ...(ticket ? { ticket } : {}),
+      // A split's child (#369): lineage, so the fleet table can say where it came from.
+      ...(options.parentId === undefined ? {} : { parentId: options.parentId }),
       /**
        * Named up front only when a ticket said what to call it, and **pinned**
        * with it (HIVE-108). Spread for the same reason `ticket` is: an explicit
@@ -2451,6 +2475,8 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
         ...(task === undefined ? {} : { task }),
         model: resolvedModel,
         effort: resolvedEffort,
+        ...(options.parentId === undefined ? {} : { parentId: options.parentId }),
+        ...(options.fork === true ? { fork: true } : {}),
         /*
           No `name` (HIVE-108). It used to be sent here whenever a ticket named
           the row, which is precisely the case that most wants an inferred name
@@ -2510,9 +2536,20 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
       });
     }
 
-    useUiStore.getState().openTab(id, 'sessions');
+    // A split's child arrives in the background (#369): the person stays with the parent.
+    if (options.focus !== false) useUiStore.getState().openTab(id, 'sessions');
 
     return id;
+  },
+
+  splitSession: ({ parentId, task, fork }) => {
+    const parent = get().entities[parentId];
+    if (parent === undefined || !isSession(parent)) return;
+    get().spawnSession(parent.project, task, parent.model, parent.effort, undefined, {
+      parentId,
+      fork,
+      focus: false,
+    });
   },
 
   /**
@@ -7860,6 +7897,9 @@ export const useSetSessionTicket = () =>
   useHiveStore((state) => state.setSessionTicket);
 
 /** `/clear`: main reports the conversation boundary through this. */
+/** #369: spawn a split's child, in the background. */
+export const useSplitSession = () => useHiveStore((state) => state.splitSession);
+
 export const useClearSession = () =>
   useHiveStore((state) => state.clearSession);
 

@@ -338,6 +338,12 @@ export interface Session {
    */
   resumable?: boolean;
   /**
+   * The session this one was split from (#369), by entity id. Lineage only:
+   * the fleet table's "split from" marker reads it. Kept by the session
+   * history, so a restored child still says where it came from.
+   */
+  parentId?: string;
+  /**
    * What is still running while the main agent is not (HIVE-83).
    *
    * Only ever set alongside `idle` — see `SessionStatusEvent`, whose field this

@@ -12,6 +12,7 @@ import type {
   SessionForegroundEvent,
   SessionReadyEvent,
   SessionNameEvent,
+  SessionSplitEvent,
   SessionStatusEvent,
   SessionTerminalEndedEvent,
   SessionTicketIntentEvent,
@@ -44,6 +45,8 @@ let metricsListeners: ((event: SessionMetricsEvent) => void)[];
 let intentListeners: ((event: SessionTicketIntentEvent) => void)[];
 let foregroundListeners: ((event: SessionForegroundEvent) => void)[];
 let endedListeners: ((event: SessionTerminalEndedEvent) => void)[];
+/** #369: a session asked to split a side topic off. */
+let splitListeners: ((event: SessionSplitEvent) => void)[];
 /** HIVE-179: the plan pushes, and what `plans.list` answers at boot. */
 let planListeners: ((event: PlanChangedEvent) => void)[];
 let plansSnapshot: PlansSnapshot;
@@ -113,6 +116,12 @@ function withBridge() {
       },
       onBranch: (callback: (event: SessionBranchEvent) => void) => {
         branchListeners.push(callback);
+        return () => {
+          disposals += 1;
+        };
+      },
+      onSplit: (callback: (event: SessionSplitEvent) => void) => {
+        splitListeners.push(callback);
         return () => {
           disposals += 1;
         };
@@ -227,6 +236,7 @@ beforeEach(() => {
   listeners = [];
   nameListeners = [];
   clearedListeners = [];
+  splitListeners = [];
   finishedListeners = [];
   readyListeners = [];
   branchListeners = [];
@@ -369,11 +379,28 @@ describe('useSessionStatus', () => {
 
     // Status, name (HIVE-61), cleared, finished (HIVE-93), ready (HIVE-101),
     // branch, metrics, ticket-intent (HIVE-78), foreground, terminal-ended
-    // (terminals), plans (HIVE-179) and changed files (HIVE-201) — a leaked listener on any of them would
+    // (terminals), split (#369), plans (HIVE-179) and changed files (HIVE-201) — a leaked listener on any of them would
     // keep writing to a store the unmounted shell no longer renders, the
     // cleared one would go on minting sessions, and the finished one would go
     // on bouncing the user back to the orchestrator.
-    expect(disposals).toBe(12);
+    expect(disposals).toBe(13);
+  });
+
+  it("spawns a split's child in the background, on its parent's project (#369)", () => {
+    withBridge();
+    renderHook(() => useSessionStatus());
+    const parent = useHiveStore.getState().spawnSession('nova-web', '', 'sonnet', 'low');
+    const ordered = useHiveStore.getState().order.length;
+
+    act(() => {
+      for (const listener of splitListeners) listener({ parentId: parent, task: 'own the PR', fork: true });
+    });
+
+    const state = useHiveStore.getState();
+    expect(state.order).toHaveLength(ordered + 1);
+    const child = state.entities[state.order.at(-1)!];
+    expect(child !== undefined && isSession(child) && child.parentId).toBe(parent);
+    expect(child !== undefined && isSession(child) && child.project).toBe('nova-web');
   });
 
   it('applies a rename pushed from main', () => {
@@ -1057,6 +1084,6 @@ describe('terminals', () => {
     // Every subscription the hook opened, including the two new ones — the
     // existing unmount test's count (8), the two added here, plans (HIVE-179)
     // and changed files (HIVE-201).
-    expect(disposals - before).toBe(12);
+    expect(disposals - before).toBe(13);
   });
 });

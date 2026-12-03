@@ -183,6 +183,62 @@ describe('hive-store', () => {
       expect(useUiStore.getState().activeTab).toBe(id);
     });
 
+    it('spawns a split child in the background, with its parent recorded and sent (#369)', () => {
+      vi.mocked(isDesktop).mockReturnValue(true);
+      const before = useUiStore.getState().activeTab;
+      const id = useHiveStore
+        .getState()
+        .spawnSession('nova-web', 'own the PR', 'sonnet', 'low', undefined, {
+          parentId: 'sess-01',
+          fork: true,
+          focus: false,
+        });
+
+      const entity = useHiveStore.getState().entities[id];
+      expect(isSession(entity) && entity.parentId).toBe('sess-01');
+      expect(useUiStore.getState().activeTab).toBe(before);
+      expect(requestSpawn).toHaveBeenCalledWith(
+        id,
+        'nova-web',
+        expect.objectContaining({ task: 'own the PR', parentId: 'sess-01', fork: true }),
+      );
+    });
+
+    describe('splitSession (#369)', () => {
+      it("spawns the parent's child on its project, model and effort, and leaves the parent on screen", () => {
+        vi.mocked(isDesktop).mockReturnValue(true);
+        const store = useHiveStore.getState();
+        const parent = store.spawnSession('nova-web', '', 'sonnet', 'low');
+        const ordered = useHiveStore.getState().order.length;
+
+        useHiveStore.getState().splitSession({ parentId: parent, task: 'own the PR', fork: true });
+
+        const state = useHiveStore.getState();
+        expect(state.order).toHaveLength(ordered + 1);
+        const child = state.entities[state.order.at(-1)!];
+        expect(isSession(child) && child).toMatchObject({
+          project: 'nova-web',
+          model: 'sonnet',
+          effort: 'low',
+          parentId: parent,
+        });
+        expect(useUiStore.getState().activeTab).toBe(parent);
+        expect(requestSpawn).toHaveBeenLastCalledWith(
+          state.order.at(-1),
+          'nova-web',
+          expect.objectContaining({ task: 'own the PR', parentId: parent, fork: true }),
+        );
+      });
+
+      it('does nothing for a parent it does not know', () => {
+        const ordered = useHiveStore.getState().order.length;
+
+        useHiveStore.getState().splitSession({ parentId: 'sess-nope', task: 't', fork: false });
+
+        expect(useHiveStore.getState().order).toHaveLength(ordered);
+      });
+    });
+
     it('stamps the harness that drives it (HIVE-240)', () => {
       const id = useHiveStore.getState().spawnSession('nova-web');
       const entity = useHiveStore.getState().entities[id];

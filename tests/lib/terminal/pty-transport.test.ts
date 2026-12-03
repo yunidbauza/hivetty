@@ -204,6 +204,18 @@ describe('PtyTransport — subscribe before spawn', () => {
     expect(second[0]).not.toHaveProperty('resume');
   });
 
+  it("sends a split's parent, and fork only as true (#369)", async () => {
+    await requestSpawn('sess-c', 'nova-web', { task: 't', parentId: 'sess-a', fork: true });
+    await requestSpawn('sess-d', 'nova-web', { task: 't', parentId: 'sess-a', fork: false });
+    await requestSpawn('sess-e', 'nova-web', { task: 't' });
+
+    const sentFor = (id: string) => vi.mocked(bridge.spawn).mock.calls.find(([request]) => request.sessionId === id)![0];
+    expect(sentFor('sess-c')).toMatchObject({ parentId: 'sess-a', fork: true });
+    expect(sentFor('sess-d')).toMatchObject({ parentId: 'sess-a' });
+    expect(sentFor('sess-d')).not.toHaveProperty('fork');
+    expect(sentFor('sess-e')).not.toHaveProperty('parentId');
+  });
+
   it('spawns once for two subscribers on one entity, and feeds both', () => {
     // A per-subscriber spawn would fork a second `claude` in the same
     // repository — a data-loss bug wearing a rendering bug's clothes.
