@@ -19,6 +19,13 @@ import {
 } from '../../../../electron/shared/config-contract';
 import { PR_MERGE_PATH, PR_PATH, type PrLookupReply, type PrMergeReply } from '../../../../electron/shared/github-contract';
 import {
+  SESSION_SPLIT_MAX_BYTES,
+  SESSION_SPLIT_PATH,
+  SessionSplitRefused,
+  type SessionSplitReply,
+  type SessionSplitRequest,
+} from '../../../../electron/shared/session-contract';
+import {
   JIRA_COMMENT_PATH,
   JIRA_GET_PATH,
   JIRA_TOOL_MAX_BYTES,
@@ -2817,6 +2824,151 @@ describe('the agent id space (HIVE-115)', () => {
     // Refused, and silently: the hook route answers 204 to a refusal (HIVE-138).
     expect(response.status).toBe(204);
     expect(agentEvents).toEqual([]);
+  });
+});
+
+/*
+  #369. The route behind `session_split`: sessions only, the caller from the
+  header, and a refusal that carries its reason to the model.
+*/
+describe('the session split route (#369)', () => {
+  const CALLER = 'sess-01';
+  const AGENT = 'shipper';
+
+  let receiver: Receiver | undefined;
+  let url: string;
+  let seen: { caller: string; request: unknown }[];
+
+  const make = async (extra: Partial<Parameters<typeof createReceiver>[0]> = {}) => {
+    receiver = createReceiver({
+      knowsSession: (entityId) => entityId === CALLER,
+      onEvent: () => {},
+      onPlan: () => {},
+      onTicketIntent: () => {},
+      onPromptName: () => {},
+      onCleared: () => {},
+      onDone: () => {},
+      onReady: () => {},
+      onMetrics: () => {},
+      ...noLedger,
+      ...noAgents,
+      knowsAgent: (name) => name === AGENT,
+      ...extra,
+    });
+    const started = await receiver.start();
+    expect(started).not.toBeNull();
+    url = started as string;
+  };
+
+  const recording = {
+    onSessionSplit: (caller: string, request: SessionSplitRequest): SessionSplitReply => {
+      seen.push({ caller, request });
+      return { parentId: caller, mode: request.mode };
+    },
+  };
+
+  beforeEach(() => {
+    seen = [];
+  });
+
+  afterEach(async () => {
+    await receiver?.stop();
+    receiver = undefined;
+  });
+
+  const post = (body: string, session = CALLER, token?: string) =>
+    fetch(`${new URL(url).origin}${SESSION_SPLIT_PATH}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        [HOOK_HEADER_TOKEN]: token ?? receiver?.tokenFor(session) ?? '',
+        [HOOK_HEADER_SESSION]: session,
+      },
+      body,
+    });
+
+  it('calls the handler with the caller from the header and answers its reply', async () => {
+    await make(recording);
+
+    const response = await post(JSON.stringify({ topic: 'open the PR', mode: 'fork' }));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ parentId: CALLER, mode: 'fork' });
+    expect(seen).toEqual([{ caller: CALLER, request: { topic: 'open the PR', mode: 'fork' } }]);
+  });
+
+  it('refuses an agent, whose token is good but who has no session to split', async () => {
+    await make(recording);
+
+    const response = await post(JSON.stringify({ topic: 't', mode: 'fork' }), AGENT);
+
+    expect(response.status).toBe(404);
+    expect(seen).toEqual([]);
+  });
+
+  it('refuses a wrong token with 403', async () => {
+    await make(recording);
+
+    const response = await post(JSON.stringify({ topic: 't', mode: 'fork' }), CALLER, 'nope');
+
+    expect(response.status).toBe(403);
+    expect(seen).toEqual([]);
+  });
+
+  it('refuses a bad body with 400 and a reason, calling nothing', async () => {
+    await make(recording);
+    for (const body of [JSON.stringify({ mode: 'fork' }), JSON.stringify({ topic: 't', mode: 'clone' }), 'not json']) {
+      const response = await post(body);
+      expect(response.status, body).toBe(400);
+      expect(((await response.json()) as { reason: string }).reason, body).toMatch(/./);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  it('refuses a body over the cap with 413', async () => {
+    await make(recording);
+
+    const response = await post(JSON.stringify({ topic: 't', mode: 'brief', brief: 'x'.repeat(SESSION_SPLIT_MAX_BYTES) }));
+
+    expect(response.status).toBe(413);
+    expect(seen).toEqual([]);
+  });
+
+  it('answers a refusal with 409 and the reason it carries', async () => {
+    await make({
+      onSessionSplit: () => {
+        throw new SessionSplitRefused('session limit reached (24)');
+      },
+    });
+
+    const response = await post(JSON.stringify({ topic: 't', mode: 'fork' }));
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ reason: 'session limit reached (24)' });
+  });
+
+  it('answers 500 with a fixed sentence when the handler throws anything else', async () => {
+    await make({
+      onSessionSplit: () => {
+        throw new Error('EACCES /Users/someone/x');
+      },
+    });
+
+    const response = await post(JSON.stringify({ topic: 't', mode: 'fork' }));
+    const body = (await response.json()) as { reason: string };
+
+    expect(response.status).toBe(500);
+    expect(body.reason).toMatch(/nothing was spawned/);
+    expect(body.reason).not.toContain('/Users');
+  });
+
+  it('refuses with a reason when nothing composed the handler', async () => {
+    await make();
+
+    const response = await post(JSON.stringify({ topic: 't', mode: 'fork' }));
+
+    expect(response.status).toBe(409);
+    expect(((await response.json()) as { reason: string }).reason).toMatch(/not wired/);
   });
 });
 

@@ -27,6 +27,9 @@ const stub = (overrides: Partial<ReceiverClient> = {}): ReceiverClient => ({
   projectAutoMerge: vi.fn(async () => {
     throw new ReceiverError(409, 'auto-merge switching is not wired to this receiver; nothing was changed');
   }),
+  sessionSplit: vi.fn(async () => {
+    throw new ReceiverError(409, 'splitting is not wired to this receiver; nothing was spawned');
+  }),
   ...overrides,
 });
 

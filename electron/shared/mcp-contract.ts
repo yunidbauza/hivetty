@@ -17,6 +17,7 @@ import type {
   LedgerReadQuery,
   LedgerSnapshot,
 } from './ledger-contract';
+import type { SessionSplitReply, SessionSplitRequest } from './session-contract';
 
 /**
  * The MCP wire protocol, as this app speaks it (HIVE-112).
@@ -197,6 +198,11 @@ export interface ReceiverClient {
    * `projects` returns. A refusal is a `ReceiverError` carrying its reason.
    */
   projectAutoMerge(request: ProjectAutoMergeRequest): Promise<ProjectsDirectory>;
+  /**
+   * Split a side topic off the calling session (#369). Sessions only; a
+   * refusal (capacity, nothing to fork) is a `ReceiverError` carrying its reason.
+   */
+  sessionSplit(request: SessionSplitRequest): Promise<SessionSplitReply>;
 }
 
 /** The path `POST /mcp` is served on (HIVE-130). */
