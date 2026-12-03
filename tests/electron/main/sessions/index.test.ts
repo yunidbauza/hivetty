@@ -2042,12 +2042,13 @@ describe('the history', () => {
     written: Written[],
     resumable?: Record<string, string>,
     newSessionUuid: () => string = () => TEST_UUID,
+    config: () => typeof CONFIG = () => CONFIG,
   ) =>
     createSessions({
       supervisor,
       send: (channel, payload) =>
         sent.push({ channel, payload: payload as Record<string, unknown> }),
-      config: () => CONFIG,
+      config,
       userDataPath: USER_DATA_PATH,
       newSessionUuid,
       hooks: {
@@ -2339,6 +2340,64 @@ describe('the history', () => {
           sessionUuid: CHILD,
           task: 'own the PR',
         });
+      });
+
+      const typedFor = (entityId: string) =>
+        vi
+          .mocked(supervisor.write)
+          .mock.calls.filter(([id]) => id === mintedFor(entityId))
+          .map(([, text]) => text)
+          .join('\n');
+
+      it('a brief child of a live parent starts blank, with its lineage recorded', () => {
+        const written: Written[] = [];
+        const uuids = [PARENT, CHILD];
+        const sessions = withHistory(written, {}, () => uuids.shift()!);
+        sessions.open(OPEN);
+        settle(mintedFor('hero-refresh'));
+        sessions.open({ ...CHILD_OPEN, parentId: 'hero-refresh', task: 'own the PR' });
+        settle(mintedFor('hero-child'));
+
+        expect(typedFor('hero-child')).toContain(`--session-id ${CHILD} -- 'own the PR'`);
+        expect(typedFor('hero-child')).not.toContain('--fork-session');
+        expect(patchesFor(written, 'hero-child')[0]).toMatchObject({ parentId: 'hero-refresh' });
+      });
+
+      it('a resume wins over a fork', () => {
+        const written: Written[] = [];
+        const uuids = [PARENT, CHILD];
+        const sessions = withHistory(written, { 'hero-child': PRIOR }, () => uuids.shift()!);
+        sessions.open(OPEN);
+        settle(mintedFor('hero-refresh'));
+        sessions.open({ ...CHILD_OPEN, parentId: 'hero-refresh', fork: true, resume: true });
+        settle(mintedFor('hero-child'));
+
+        expect(typedFor('hero-child')).toContain(`--resume ${PRIOR}`);
+        expect(typedFor('hero-child')).not.toContain('--fork-session');
+      });
+
+      it('never forks a session from itself', () => {
+        const written: Written[] = [];
+        const sessions = withHistory(written, {}, () => PARENT);
+        sessions.open({ ...OPEN, parentId: 'hero-refresh', fork: true });
+        settle(mintedFor('hero-refresh'));
+
+        expect(typedFor('hero-refresh')).not.toContain('--fork-session');
+      });
+
+      it("does not fork a parent whose conversation lives under another project's directory", () => {
+        const other = { ...CONFIG.projects[0]!, id: 'other-web', key: 'other', path: '/repos/other-web' };
+        const twoProjects = { ...CONFIG, projects: [...CONFIG.projects, other] } as typeof CONFIG;
+        const written: Written[] = [];
+        const uuids = [PARENT, CHILD];
+        const sessions = withHistory(written, {}, () => uuids.shift()!, () => twoProjects);
+        sessions.open(OPEN);
+        settle(mintedFor('hero-refresh'));
+        sessions.open({ ...CHILD_OPEN, projectId: 'other-web', parentId: 'hero-refresh', fork: true, task: 'own the PR' });
+        settle(mintedFor('hero-child'));
+
+        expect(typedFor('hero-child')).toContain(`--session-id ${CHILD} -- 'own the PR'`);
+        expect(typedFor('hero-child')).not.toContain('--fork-session');
       });
 
       it('degrades to a plain spawn that keeps the task when the parent has no live conversation', () => {

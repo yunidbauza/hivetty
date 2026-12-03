@@ -820,8 +820,9 @@ export function parseProjectAutoMergeRequest(input: unknown): ProjectAutoMergeRe
  * `{ topic, mode, brief? }` for the `session_split` tool (#369).
  *
  * The topic is one line of plain text. The brief may carry its own line
- * breaks, as a comment body does, because the launcher flattens them before
- * they reach a command line. A brief belongs to brief mode alone: sent with a
+ * breaks, as a comment body does, because main's `splitTask` flattens them
+ * before the child's first prompt reaches `pty:spawn`, whose guard refuses
+ * them. A brief belongs to brief mode alone: sent with a
  * fork it would be silently dropped, and a model should hear that instead.
  */
 export function parseSessionSplitRequest(input: unknown): SessionSplitRequest {

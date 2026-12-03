@@ -1016,7 +1016,11 @@ export class SessionSplitRefused extends Error {
 export const SESSION_SPLIT_PATH = '/sessions/split';
 /** A topic is a sentence, not a document. */
 export const SESSION_SPLIT_TOPIC_MAX = 500;
-/** A brief is a handoff: room for findings and paths, not a transcript. */
-export const SESSION_SPLIT_BRIEF_MAX = 8 * 1024;
+/**
+ * A brief is a handoff: room for findings and paths, not a transcript. Sized
+ * with the topic cap so the child's whole first prompt stays under the
+ * `pty:spawn` guard's 4096-character text cap (see `splitTask`).
+ */
+export const SESSION_SPLIT_BRIEF_MAX = 3000;
 /** The body cap: the two fields above with room for JSON escaping. */
-export const SESSION_SPLIT_MAX_BYTES = 32 * 1024;
+export const SESSION_SPLIT_MAX_BYTES = 16 * 1024;

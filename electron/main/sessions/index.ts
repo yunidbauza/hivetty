@@ -2510,10 +2510,22 @@ export function createSessions(options: SessionsOptions): Sessions {
       spawn that still carries the task, and so does a harness that cannot
       resume by id.
     */
-    const forkFrom =
-      !resume && request.fork === true && request.parentId !== undefined && adapter.capabilities.resume === 'by-id'
-        ? transcripts.get(request.parentId)?.sessionUuid
+    /*
+      Claude finds a conversation under its cwd's own directory
+      (`~/.claude/projects/<escaped-cwd>/`), so a parent whose conversation
+      lives under another directory has nothing `--resume` could open there.
+      That is a plain spawn too, rather than a child that dies on
+      "No conversation found". A session is never its own parent.
+    */
+    const parentTranscript =
+      !resume &&
+      request.fork === true &&
+      request.parentId !== undefined &&
+      request.parentId !== request.entityId &&
+      adapter.capabilities.resume === 'by-id'
+        ? transcripts.get(request.parentId)
         : undefined;
+    const forkFrom = parentTranscript?.cwd === project.path ? parentTranscript.sessionUuid : undefined;
     /*
       A resume comes back on what the session last ran (Pro #273): the model and effort its meters last reported,
       over the spawn's pick the renderer still holds. Re-checked by `livePick`, because the history is a file on
