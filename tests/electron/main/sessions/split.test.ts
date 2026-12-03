@@ -28,6 +28,22 @@ describe('splitTask (#369)', () => {
     id such as `sess-01` reads as a ticket key there, which wins over any word.
     So the prompt carries no id at all, and the topic leads.
   */
+  /*
+    The topic leads the child's first prompt, and Claude Code reads a prompt
+    that starts with `/` as a slash command, so a topic of `/done` would close
+    the child. The leading command characters are dropped, never run.
+  */
+  it('never lets a topic open the prompt as a command', () => {
+    for (const topic of ['/done now', '!rm -rf x', '#remember this', ' / /exit', '/']) {
+      for (const mode of ['fork', 'brief'] as const) {
+        const task = splitTask({ topic, mode, ...(mode === 'brief' ? { brief: 'b' } : {}) });
+
+        expect(task).not.toMatch(/^[\s/!#]/);
+      }
+    }
+    expect(splitTask({ topic: '/done now', mode: 'fork' })).toMatch(/^done now\. /);
+  });
+
   it('names the child after its topic, whatever the parent is called', () => {
     for (const mode of ['fork', 'brief'] as const) {
       const task = splitTask({ topic: 'retry budget', mode, ...(mode === 'brief' ? { brief: 'see hook.ts' } : {}) });
