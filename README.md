@@ -32,6 +32,7 @@ Built for Claude Code.
 | **Serves from another Mac** | Run sessions on one always-on Mac and drive them from another over Tailscale. |
 | **Follows a theme all the way down** | Chrome, terminal and editor all take their colours from one theme file. |
 | **Ends cleanly** | `/done` finishes a session and closes its terminal. The row stays readable, with Resume. |
+| **Splits off side topics** | When a side topic comes up, the agent offers to move it into its own session: forked with the whole conversation, or fresh from a brief. `/hive:split <topic>` does it on demand. |
 
 ## Quick start
 
