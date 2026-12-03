@@ -45,6 +45,8 @@ import {
   type SessionStatusEvent,
   type SessionTerminalEndedEvent,
   type SessionTicketIntentEvent,
+  SessionSplitRefused,
+  type SessionSplitEvent,
   type TerminalEnding,
 } from '@shared/session-contract';
 
@@ -78,6 +80,7 @@ import { createBranchReader, resolveGit, type BranchReaderOptions } from './git'
 import type { SessionHistory } from './history';
 import { livePick, takesEffort } from './live-pick';
 import { createSessionRegistry, type SessionRegistry } from './registry';
+import { splitTask } from './split';
 import { createTitleReader, type TitleReader } from './title';
 
 /**
@@ -1135,6 +1138,32 @@ export function createSessions(options: SessionsOptions): Sessions {
       for it — see `armFinish`.
     */
     onDone: (entityId) => armFinish(entityId),
+    /*
+      A split (#369): checked here, spawned by the window. Main does not mint
+      entity ids (see `publishCleared`), so it says what to spawn and the
+      renderer makes the row. The checks are the ones the tool's caller can act
+      on, made before anything is pushed: capacity, which `startProcess` would
+      only find after the renderer had already drawn a row, and a fork with
+      nothing to fork, which would otherwise quietly become a blank session.
+      The caller is the authenticated header, and the receiver has already
+      refused anything that is not a live session.
+    */
+    onSessionSplit: (caller, request) => {
+      if (registry.size() >= maxSessions) {
+        throw new SessionSplitRefused(spawnRefusal({ reason: 'at-capacity', limit: maxSessions }));
+      }
+      if (request.mode === 'fork' && transcripts.get(caller)?.sessionUuid === undefined) {
+        throw new SessionSplitRefused(
+          `session ${caller} has no conversation to fork yet; use mode "brief" instead`,
+        );
+      }
+      send(CH.sessionSplit, {
+        parentId: caller,
+        task: splitTask(request, caller),
+        fork: request.mode === 'fork',
+      } satisfies SessionSplitEvent);
+      return { parentId: caller, mode: request.mode };
+    },
     /*
       Forwarded, and nothing more (HIVE-101). Main has no opinion about the
       boot overlay: the renderer owns the cover, the timeout and the keystroke

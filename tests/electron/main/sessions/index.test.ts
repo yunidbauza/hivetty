@@ -19,6 +19,11 @@ import type {
 import type { StatusSignal } from '../../../../electron/shared/harness-contract';
 import { CH } from '../../../../electron/shared/ipc-contract';
 import type { SessionMetrics } from '../../../../electron/shared/metrics-contract';
+import {
+  SessionSplitRefused,
+  type SessionSplitReply,
+  type SessionSplitRequest,
+} from '../../../../electron/shared/session-contract';
 import type { SessionRecord } from '../../../../electron/shared/session-history-contract';
 
 import { claudeCodeAdapter } from '../../../../electron/main/harness/claude-code';
@@ -31,6 +36,7 @@ import {
 } from '../../../../electron/main/sessions';
 import { MIN_INTERVAL_MS } from '../../../../electron/main/sessions/git';
 import { createSessionHistory } from '../../../../electron/main/sessions/history';
+import { splitTask } from '../../../../electron/main/sessions/split';
 
 /**
  * The sessions layer (story 096).
@@ -1578,6 +1584,76 @@ describe('spawn preconditions', () => {
       'session limit reached (2)',
     );
     capped.dispose();
+  });
+
+  describe('a split (#369)', () => {
+    const splitting = (maxSessions = 24) => {
+      let onSessionSplit!: (caller: string, request: SessionSplitRequest) => SessionSplitReply;
+      const instance = createSessions({
+        supervisor,
+        send: (channel, payload) => sent.push({ channel, payload: payload as Record<string, unknown> }),
+        config: () => CONFIG,
+        userDataPath: USER_DATA_PATH,
+        newSessionUuid: () => TEST_UUID,
+        maxSessions,
+        hooks: {
+          envFor: () => ({}),
+          start: (opts: { onSessionSplit: typeof onSessionSplit }) => {
+            onSessionSplit = opts.onSessionSplit;
+            return Promise.resolve();
+          },
+          stop: () => Promise.resolve(),
+          writeContainerSession: () => Promise.resolve(null),
+        } as unknown as Parameters<typeof createSessions>[0]['hooks'],
+      });
+      return { instance, split: (caller: string, request: SessionSplitRequest) => onSessionSplit(caller, request) };
+    };
+
+    it('pushes the child to this window, with the task main composed, and answers the reply', () => {
+      const { instance, split } = splitting();
+      instance.open(OPEN);
+
+      expect(split('hero-refresh', { topic: 'open the PR', mode: 'fork' })).toEqual({
+        parentId: 'hero-refresh',
+        mode: 'fork',
+      });
+      expect(sent.filter((entry) => entry.channel === CH.sessionSplit)).toEqual([
+        {
+          channel: CH.sessionSplit,
+          payload: { parentId: 'hero-refresh', task: splitTask({ topic: 'open the PR', mode: 'fork' }, 'hero-refresh'), fork: true },
+        },
+      ]);
+      instance.dispose();
+    });
+
+    it('sends a brief as a fresh spawn', () => {
+      const { instance, split } = splitting();
+      instance.open(OPEN);
+
+      split('hero-refresh', { topic: 't', mode: 'brief', brief: 'found x' });
+
+      expect(sent.find((entry) => entry.channel === CH.sessionSplit)?.payload).toMatchObject({ fork: false });
+      instance.dispose();
+    });
+
+    it('refuses at capacity, before anything is pushed', () => {
+      const { instance, split } = splitting(1);
+      instance.open(OPEN);
+
+      expect(() => split('hero-refresh', { topic: 't', mode: 'brief', brief: 'b' })).toThrow(
+        new SessionSplitRefused('session limit reached (1)'),
+      );
+      expect(sent.some((entry) => entry.channel === CH.sessionSplit)).toBe(false);
+      instance.dispose();
+    });
+
+    it('refuses a fork from a session with no conversation yet', () => {
+      const { instance, split } = splitting();
+
+      expect(() => split('ghost', { topic: 't', mode: 'fork' })).toThrow(SessionSplitRefused);
+      expect(sent.some((entry) => entry.channel === CH.sessionSplit)).toBe(false);
+      instance.dispose();
+    });
   });
 
   it('says the host is unavailable rather than blaming the config', () => {

@@ -21,6 +21,7 @@ import {
 import type { JiraToolHandlers } from '@shared/jira-contract';
 import type { SessionMetrics } from '@shared/metrics-contract';
 import type { PlanUpdate } from '@shared/plan-contract';
+import type { SessionSplitReply, SessionSplitRequest } from '@shared/session-contract';
 
 import {
   CONTAINER_AGENT_FILE,
@@ -193,6 +194,8 @@ export interface HookHandlers {
   onPrMerge?: (caller: string, request: PrMergeRequest) => Promise<PrMergeReply>;
   /** Retro B: the auto-merge switch; the receiver's default refuses with a reason. */
   onProjectAutoMerge?: (caller: string, request: ProjectAutoMergeRequest) => ProjectsDirectory;
+  /** A session's `session_split` (#369); see `ReceiverOptions.onSessionSplit`. */
+  onSessionSplit?: (caller: string, request: SessionSplitRequest) => SessionSplitReply;
   /** HIVE-174: the Jira tools; the receiver's default refuses with a reason. */
   onJira?: JiraToolHandlers;
   onEvent: (event: HookStatusEvent) => void;
@@ -450,6 +453,7 @@ export function createHookRuntime(options: HookRuntimeOptions): HookRuntime {
       onAgentsList,
       onProjectsList,
       onProjectAutoMerge,
+      onSessionSplit,
       onPrLookup,
       onPrMerge,
       onJira,
@@ -498,6 +502,7 @@ export function createHookRuntime(options: HookRuntimeOptions): HookRuntime {
         onAgentsList,
         onProjectsList,
         onProjectAutoMerge,
+        ...(onSessionSplit === undefined ? {} : { onSessionSplit }),
         onPrLookup,
         onPrMerge,
         onJira,
