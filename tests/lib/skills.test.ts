@@ -405,6 +405,7 @@ describe('skillNameProblem', () => {
 
   it('refuses the reserved name', () => {
     expect(skillNameProblem('done', [])).toMatch(/reserved/i);
+    expect(skillNameProblem('split', [])).toMatch(/reserved/i);
   });
 
   it('refuses a name the pattern does not admit', () => {

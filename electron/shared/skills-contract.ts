@@ -70,6 +70,16 @@ export const SKILL_NAME_PATTERN = /^[a-z0-9-]+$/;
  */
 export const RESERVED_SKILL_NAME = 'done';
 
+/** The app owns `/split` too (#369): the built-in front end of `session_split`. */
+export const SPLIT_SKILL_NAME = 'split';
+
+/**
+ * Every name the app writes into the plugin itself, which a user skill may
+ * therefore not take. One list, read by every refusal, so a built-in added
+ * later is reserved everywhere at once.
+ */
+export const RESERVED_SKILL_NAMES: readonly string[] = [RESERVED_SKILL_NAME, SPLIT_SKILL_NAME];
+
 /** A skill the app will inject, as the pane lists it. */
 export interface SkillSummary {
   name: string;

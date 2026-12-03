@@ -343,6 +343,7 @@ describe('importSkill — the name', () => {
 
   it('refuses the reserved name', async () => {
     await refuses(await named(manifest('done')), /reserved/);
+    await refuses(await named(manifest('split')), /"split" is reserved/);
   });
 
   it('refuses a SKILL.md with no frontmatter', async () => {

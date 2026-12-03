@@ -19,7 +19,7 @@ import {
   MAX_BUNDLE_DEPTH,
   MAX_BUNDLE_FILES,
   MAX_BUNDLE_FILE_BYTES,
-  RESERVED_SKILL_NAME,
+  RESERVED_SKILL_NAMES,
   SKILL_NAME_PATTERN,
   SKILL_SKIP_ENTRIES,
 } from '@shared/skills-contract';
@@ -201,7 +201,7 @@ function declaredName(body: string): string {
   if (name === '') {
     throw new Error('Its SKILL.md declares no name — nothing was imported.');
   }
-  if (name === RESERVED_SKILL_NAME) {
+  if (RESERVED_SKILL_NAMES.includes(name)) {
     throw new Error(`"${name}" is reserved by HiveTTY — nothing was imported.`);
   }
   if (!SKILL_NAME_PATTERN.test(name)) {

@@ -12,11 +12,12 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { RESERVED_SKILL_NAME } from '@shared/skills-contract';
+import { RESERVED_SKILL_NAME, SPLIT_SKILL_NAME } from '@shared/skills-contract';
 
 import type { SkillsRead } from '../../skills/read';
 
 import { doneSkill } from './done-skill';
+import { SPLIT_SKILL } from './split-skill';
 
 /**
  * Generating the plugin directory `--plugin-dir` points at (HIVE-96).
@@ -249,6 +250,9 @@ export async function writePluginDir(
     doneSkill(doneUrl),
     'utf8',
   );
+  // `/split` (#369), the same way and for the same reason.
+  await mkdir(join(skillsDir, SPLIT_SKILL_NAME), { recursive: true });
+  await writeFile(join(skillsDir, SPLIT_SKILL_NAME, 'SKILL.md'), SPLIT_SKILL, 'utf8');
 
   // Only the valid ones. An invalid skill is reported to the pane and left out
   // of the plugin entirely — Claude Code never sees a file this app could not
@@ -327,6 +331,7 @@ export async function writePluginDir(
 
   const expected = new Set([
     RESERVED_SKILL_NAME,
+    SPLIT_SKILL_NAME,
     ...read.skills.map((skill) => skill.name),
   ]);
 

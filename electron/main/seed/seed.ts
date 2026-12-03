@@ -11,7 +11,7 @@ import {
 import { dirname, join } from 'node:path';
 
 import { AGENT_FILE, AGENTS_DIR } from '@shared/agent-contract';
-import { RESERVED_SKILL_NAME } from '@shared/skills-contract';
+import { RESERVED_SKILL_NAMES } from '@shared/skills-contract';
 
 import { legacyBase, readHistory, type History } from './history';
 import { liftGrants } from './lift-grants';
@@ -74,7 +74,7 @@ import { baseOf, mergeParts, ownKey, parseParts, type PartBase } from './merge';
  * same failure `import-skill.ts` and `plugin.ts` each already guard against.
  *
  * `done` is never seeded: it is generated into the plugin directly and is
- * reserved in `~/.hive/skills` (`RESERVED_SKILL_NAME`).
+ * reserved in `~/.hive/skills` (`RESERVED_SKILL_NAMES`).
  */
 
 export interface SeedReport {
@@ -230,7 +230,7 @@ export async function shippedFolders(source: string): Promise<string[]> {
       continue;
     }
     for (const name of names) {
-      if (kind === 'skills' && name === RESERVED_SKILL_NAME) continue;
+      if (kind === 'skills' && RESERVED_SKILL_NAMES.includes(name)) continue;
       folders.push(`${kind}/${name}`);
     }
   }

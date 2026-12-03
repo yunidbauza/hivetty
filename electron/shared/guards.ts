@@ -121,7 +121,7 @@ import type { ShippedRequest } from './shipped-contract';
 import {
   MAX_BUNDLE_DEPTH,
   MAX_BUNDLE_FILES,
-  RESERVED_SKILL_NAME,
+  RESERVED_SKILL_NAMES,
   SKILL_NAME_PATTERN,
 } from './skills-contract';
 import type {
@@ -2557,7 +2557,7 @@ export function parseWatchRequest(input: unknown): WatchRequest {
  * job here is to make a path unrepresentable rather than to sanitise one.
  * Nothing downstream re-checks containment, and nothing downstream needs to.
  *
- * {@link RESERVED_SKILL_NAME} is refused here as well as in the reader because
+ * {@link RESERVED_SKILL_NAMES} are refused here as well as in the reader because
  * the reservation is part of the contract, not an implementation detail of the
  * filesystem layer: the built-in must not be shadowed, whichever way in.
  */
@@ -2567,8 +2567,8 @@ export function assertSkillName(value: unknown, label: string): string {
   if (!SKILL_NAME_PATTERN.test(name)) {
     return fail(`${label}: must be lowercase letters, digits and dashes`);
   }
-  if (name === RESERVED_SKILL_NAME) {
-    return fail(`${label}: "${RESERVED_SKILL_NAME}" is reserved`);
+  if (RESERVED_SKILL_NAMES.includes(name)) {
+    return fail(`${label}: "${name}" is reserved`);
   }
   return name;
 }
