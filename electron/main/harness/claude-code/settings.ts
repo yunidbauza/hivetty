@@ -13,7 +13,12 @@ import { ONCE_ONLY_TOOLS } from '@shared/permission-rules';
 
 import type { HookTransport } from '../port';
 
-import { HOOK_EVENTS, readyCommand, statusCommand } from './hook-vocabulary';
+import {
+  HOOK_EVENTS,
+  readyCommand,
+  splitGuidanceCommand,
+  statusCommand,
+} from './hook-vocabulary';
 
 /**
  * The settings file the app hands every session (HIVE-62, HIVE-79).
@@ -218,12 +223,16 @@ const shellQuote = (value: string): string => `'${value.replaceAll("'", `'\\''`)
  * {@link HookIdentity}. Omitted, this emits the bytes it always has, which is
  * what makes a host session's file and an `exec-env` container's file the same
  * code path differing by their URL alone.
+ *
+ * `splitGuidance` is the one difference {@link agentSettings} asks for (#369):
+ * an agent has no person to offer a split to, and `session_split` refuses it.
  */
 export function hookSettings(
   url: string,
   readyUrl?: string,
   identity?: HookIdentity,
   transport: HookTransport = 'http',
+  splitGuidance = true,
 ): HookSettings {
   /**
    * Three seconds, and the reason is no longer "the answer never matters".
@@ -304,6 +313,18 @@ export function hookSettings(
               },
             ],
           },
+          /*
+            The split guidance (#369), beside the ready signal because that is
+            this file's one SessionStart command group.
+          */
+          ...(splitGuidance
+            ? [
+                {
+                  matcher: '*',
+                  hooks: [{ type: 'command', command: splitGuidanceCommand() }],
+                },
+              ]
+            : []),
         ];
 
   return {
@@ -362,7 +383,7 @@ export function agentSettings(
   transport: HookTransport = 'http',
 ): HookSettings & { permissions: { ask: string[] } } {
   return {
-    ...hookSettings(url, readyUrl, identity, transport),
+    ...hookSettings(url, readyUrl, identity, transport, false),
     /*
       Measured against claude 2.1.251: `permissions.ask` is the only thing that
       makes a permission check fire under `-p`, and `*` is valid there (it is

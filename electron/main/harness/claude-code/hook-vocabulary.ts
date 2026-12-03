@@ -419,3 +419,19 @@ export const readyCommand = (url: string, identity?: HookIdentity): string =>
   `curl -s -m 3 -o /dev/null -X POST ${url}` +
   ` -H "${HOOK_HEADER_SESSION}: ${identity?.session ?? `$${HOOK_ENV_SESSION}`}"` +
   ` -H "${HOOK_HEADER_TOKEN}: ${identity?.token ?? `$${HOOK_ENV_TOKEN}`}" 2>/dev/null || true`;
+
+/**
+ * What every terminal session is told it may offer (#369).
+ *
+ * Printed by a `SessionStart` command hook, because that event's stdout is
+ * added to the model's context and an http hook's reply is not (HIVE-136).
+ * Always on, and a nudge only: the person decides every split. It must never
+ * hold a single quote, because {@link splitGuidanceCommand} wraps it in one.
+ */
+export const SPLIT_GUIDANCE =
+  'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, ' +
+  'an unrelated fix, a second bug), offer the person to split it into its own session ' +
+  'with the hive MCP tool session_split. Ask first and never split without their ' +
+  'agreement. Do not offer it for the topic this session is already working on.';
+
+export const splitGuidanceCommand = (): string => `printf '%s\\n' '${SPLIT_GUIDANCE}'`;

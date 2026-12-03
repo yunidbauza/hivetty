@@ -602,6 +602,15 @@ exports[`the files a Claude Code session is launched with > alias container set 
             "command": "curl -s -m 3 -o /dev/null -X POST http://gateway:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -1126,6 +1135,15 @@ exports[`the files a Claude Code session is launched with > session rewrite cont
             "command": "curl -s -m 3 -o /dev/null -X POST http://host.docker.internal:60123/ready -H \\"x-hive-session: sess-07\\" -H \\"x-hive-token: tok-abc123\\" 2>/dev/null || true"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -1326,6 +1344,15 @@ exports[`the files a Claude Code session is launched with > session settings, co
             "command": "curl -s -m 3 -o /dev/null -X POST http://127.0.0.1:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -1488,6 +1515,15 @@ exports[`the files a Claude Code session is launched with > session settings, co
           {
             "type": "command",
             "command": "curl -s -m 3 -o /dev/null -X POST http://127.0.0.1:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
           }
         ]
       }
@@ -1684,6 +1720,15 @@ exports[`the files a Claude Code session is launched with > session settings, ht
           {
             "type": "command",
             "command": "curl -s -m 3 -o /dev/null -X POST http://127.0.0.1:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
           }
         ]
       }
@@ -1936,6 +1981,15 @@ exports[`the files a Claude Code session is launched with > session settings, ht
           {
             "type": "command",
             "command": "curl -s -m 3 -o /dev/null -X POST http://127.0.0.1:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
           }
         ]
       }
@@ -2366,6 +2420,15 @@ exports[`the files a Claude Code session is launched with > shared exec-env cont
             "command": "curl -s -m 3 -o /dev/null -X POST http://host.docker.internal:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -2727,6 +2790,15 @@ exports[`the files a Claude Code session is launched with > shared exec-env cont
           {
             "type": "command",
             "command": "curl -s -m 3 -o /dev/null -X POST http://host.docker.internal:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
           }
         ]
       }

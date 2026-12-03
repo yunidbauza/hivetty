@@ -14,6 +14,7 @@ import {
 import {
   doneCommand,
   HOOK_EVENTS,
+  splitGuidanceCommand,
 } from '../../../../../electron/main/harness/claude-code/hook-vocabulary';
 import { METRICS_REFRESH_SECONDS } from '../../../../../electron/shared/metrics-contract';
 import {
@@ -105,13 +106,13 @@ describe('hookSettings', () => {
   describe('the ready signal', () => {
     const withReady = hookSettings(URL, 'http://127.0.0.1:9/ready');
 
-    it('adds a command hook to SessionStart and to nothing else', () => {
+    it('adds command hooks to SessionStart and to nothing else', () => {
       for (const event of HOOK_EVENTS) {
         const entries = withReady.hooks[event] as { hooks: { type: string }[] }[];
         const types = entries.flatMap((entry) => entry.hooks.map((h) => h.type));
 
         expect(types).toEqual(
-          event === 'SessionStart' ? ['http', 'command'] : ['http'],
+          event === 'SessionStart' ? ['http', 'command', 'command'] : ['http'],
         );
       }
     });
@@ -150,6 +151,41 @@ describe('hookSettings', () => {
       const entries = settings.hooks.SessionStart as { hooks: unknown[] }[];
 
       expect(entries).toHaveLength(1);
+    });
+  });
+
+  /**
+   * The always-on split guidance (#369). A command hook because SessionStart
+   * stdout reaches the model's context and http does not (HIVE-136). Never in
+   * an agent's file: `session_split` answers sessions only.
+   */
+  describe('the split guidance', () => {
+    const withReady = hookSettings(URL, 'http://127.0.0.1:9/ready');
+
+    it('prints the guidance at SessionStart, after the ready signal', () => {
+      const entries = withReady.hooks.SessionStart as {
+        hooks: { type: string; command?: string }[];
+      }[];
+
+      expect(entries[2]!.hooks).toEqual([
+        { type: 'command', command: splitGuidanceCommand() },
+      ]);
+    });
+
+    it('is not offered where there is no terminal session to split from', () => {
+      const entries = settings.hooks.SessionStart as { hooks: { command?: string }[] }[];
+      const commands = entries.flatMap((entry) => entry.hooks.map((h) => h.command));
+
+      expect(commands).not.toContain(splitGuidanceCommand());
+    });
+
+    it('is never told to an agent, which has no person to offer it to', () => {
+      const agent = agentSettings(URL, 'http://127.0.0.1:9/ready');
+      const entries = agent.hooks.SessionStart as { hooks: { command?: string }[] }[];
+      const commands = entries.flatMap((entry) => entry.hooks.map((h) => h.command));
+
+      expect(commands).not.toContain(splitGuidanceCommand());
+      expect(entries).toHaveLength(2);
     });
   });
 
@@ -231,7 +267,7 @@ describe('hookSettings — command transport (HIVE-137)', () => {
     const settings = hookSettings(URL, 'http://host.docker.internal:51234/ready', undefined, 'command');
     const entries = settings.hooks['SessionStart'] as { hooks: { type: string; command: string }[] }[];
 
-    expect(entries).toHaveLength(2);
+    expect(entries).toHaveLength(3);
     expect(entries[1]!.hooks[0]!.command).toContain('/ready');
   });
 
