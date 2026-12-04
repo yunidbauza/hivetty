@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { writePluginDir } from '../../../../../electron/main/harness/claude-code/plugin';
+import { SPLIT_SKILL } from '../../../../../electron/main/harness/claude-code/split-skill';
 import { readUserSkills } from '../../../../../electron/main/skills/read';
 
 /**
@@ -97,6 +98,15 @@ describe('writePluginDir', () => {
     expect(body).toMatch(/name: done/);
   });
 
+  it('always writes the app-owned /split skill, and keeps it across writes (#369)', async () => {
+    await writePluginDir(pluginRoot, '1.0.0', await readUserSkills(source));
+    await writePluginDir(pluginRoot, '1.0.0', await readUserSkills(source));
+
+    const body = await readFile(join(pluginRoot, 'skills', 'split', 'SKILL.md'), 'utf8');
+
+    expect(body).toBe(SPLIT_SKILL);
+  });
+
   it('copies each user skill verbatim', async () => {
     await writeSkill('standup');
 
@@ -118,7 +128,7 @@ describe('writePluginDir', () => {
     await rm(join(source, 'standup'), { recursive: true, force: true });
     await writePluginDir(pluginRoot, '1.0.0', await readUserSkills(source));
 
-    expect(await skillsIn(pluginRoot)).toEqual(['done', 'triage']);
+    expect(await skillsIn(pluginRoot)).toEqual(['done', 'split', 'triage']);
   });
 
   it('removes junk that is not a skill at all', async () => {
@@ -131,7 +141,7 @@ describe('writePluginDir', () => {
 
     await writePluginDir(pluginRoot, '1.0.0', await readUserSkills(source));
 
-    expect(await skillsIn(pluginRoot)).toEqual(['done']);
+    expect(await skillsIn(pluginRoot)).toEqual(['done', 'split']);
   });
 
   it('rewrites /done every time, so tampering cannot persist', async () => {
@@ -160,7 +170,7 @@ describe('writePluginDir', () => {
 
     await writePluginDir(pluginRoot, '1.0.0', await readUserSkills(source));
 
-    expect(await skillsIn(pluginRoot)).toEqual(['done']);
+    expect(await skillsIn(pluginRoot)).toEqual(['done', 'split']);
   });
 
   it('is idempotent, because it runs before every spawn', async () => {
@@ -169,7 +179,7 @@ describe('writePluginDir', () => {
     await writePluginDir(pluginRoot, '1.0.0', await readUserSkills(source));
     await writePluginDir(pluginRoot, '1.0.0', await readUserSkills(source));
 
-    expect(await skillsIn(pluginRoot)).toEqual(['done', 'standup']);
+    expect(await skillsIn(pluginRoot)).toEqual(['done', 'split', 'standup']);
   });
 
   it('copies every admitted entry into the plugin directory', async () => {

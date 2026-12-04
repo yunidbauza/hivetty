@@ -3187,6 +3187,8 @@ export function registerIpcHandlers(
       changes.
     */
     liveSurfaces: () => surfaces.all().map((surface) => surface.id),
+    // A split's child is spawned by a window and nothing else (#369).
+    localWindow: () => surfaces.all().some((surface) => surface.kind === 'window'),
     // Where the generated sets live (HIVE-133) — the same value `hooks`,
     // `skills` and `mcp` are each built with, so a container project's
     // per-session directory and its host counterpart resolve against the
@@ -5435,6 +5437,9 @@ export function registerIpcHandlers(
         name: request.name,
         // HIVE-88. Forwarded only here — a restart is never a resume.
         resume: request.resume,
+        // #369: a split's parent, and whether to fork its conversation. Like `resume`, a restart never forwards these.
+        parentId: request.parentId,
+        fork: request.fork,
         files,
       });
     } finally {

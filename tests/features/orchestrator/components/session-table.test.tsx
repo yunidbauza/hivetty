@@ -2,7 +2,7 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { Session } from '@/types/entity';
+import { entityLabel, type Session } from '@/types/entity';
 import type { AgentSummary } from '@shared/agent-contract';
 import type { PlanTaskStatus, SessionPlan } from '@shared/plan-contract';
 
@@ -57,6 +57,27 @@ describe('SessionTable', () => {
    * — the fleet it displayed was the demo's, not the user's. It opens empty
    * now, and the table has to say so rather than showing a header over a void.
    */
+  describe('a split child (#369)', () => {
+    it('says what it was split from, and an ordinary row says nothing', () => {
+      const ids = useHiveStore.getState().order.filter((id) => useHiveStore.getState().entities[id]?.kind === 'session');
+      const [parentId, childId] = [ids[0]!, ids[1]!];
+      const parent = useHiveStore.getState().entities[parentId]!;
+      useHiveStore.setState((state) => ({
+        entities: {
+          ...state.entities,
+          [childId]: { ...(state.entities[childId] as Session), parentId },
+        },
+      }));
+
+      render(<SessionTable />);
+
+      const shells = screen.getAllByTestId('session-row');
+      const marked = shells.filter((shell) => /split from/.test(shell.textContent ?? ''));
+      expect(marked).toHaveLength(1);
+      expect(marked[0]).toHaveTextContent(`split from ${entityLabel(parent)}`);
+    });
+  });
+
   describe('with no sessions', () => {
     beforeEach(() => {
       useHiveStore.getState().reset();

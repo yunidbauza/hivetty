@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PHRASES } from '@lib/swarm/phrases';
 import { ADVERTISED_VERBS, CONSOLE_VERBS } from '@/types/command';
-import { isAgent, isSession } from '@/types/entity';
+import { entityLabel, isAgent, isSession } from '@/types/entity';
 import type { SessionStatus } from '@/types/entity';
 import {
   STATUS_FILL,
@@ -55,6 +55,8 @@ import {
   currentRowFor,
   useHiveStore,
   useProjectLiveCount,
+  useSplitChildIds,
+  useSplitParentLabel,
   useProjectSessions,
   useReattachEpoch,
   useRemoteLink,
@@ -181,6 +183,110 @@ describe('hive-store', () => {
       expect(state.order.at(-1)).toBe(id);
       expect(state.entities[id]).toBeDefined();
       expect(useUiStore.getState().activeTab).toBe(id);
+    });
+
+    it('spawns a split child in the background, with its parent recorded and sent (#369)', () => {
+      vi.mocked(isDesktop).mockReturnValue(true);
+      const before = useUiStore.getState().activeTab;
+      const id = useHiveStore
+        .getState()
+        .spawnSession('nova-web', 'own the PR', 'sonnet', 'low', undefined, {
+          parentId: 'sess-01',
+          fork: true,
+          focus: false,
+        });
+
+      const entity = useHiveStore.getState().entities[id];
+      expect(isSession(entity) && entity.parentId).toBe('sess-01');
+      expect(useUiStore.getState().activeTab).toBe(before);
+      expect(requestSpawn).toHaveBeenCalledWith(
+        id,
+        'nova-web',
+        expect.objectContaining({ task: 'own the PR', parentId: 'sess-01', fork: true }),
+      );
+    });
+
+    describe('splitSession (#369)', () => {
+      it("spawns the parent's child on its project, model and effort, and leaves the parent on screen", () => {
+        vi.mocked(isDesktop).mockReturnValue(true);
+        const store = useHiveStore.getState();
+        const parent = store.spawnSession('nova-web', '', 'sonnet', 'low');
+        const ordered = useHiveStore.getState().order.length;
+
+        useHiveStore.getState().splitSession({ parentId: parent, task: 'own the PR', fork: true });
+
+        const state = useHiveStore.getState();
+        expect(state.order).toHaveLength(ordered + 1);
+        const child = state.entities[state.order.at(-1)!];
+        expect(isSession(child) && child).toMatchObject({
+          project: 'nova-web',
+          model: 'sonnet',
+          effort: 'low',
+          parentId: parent,
+        });
+        expect(useUiStore.getState().activeTab).toBe(parent);
+        expect(requestSpawn).toHaveBeenLastCalledWith(
+          state.order.at(-1),
+          'nova-web',
+          expect.objectContaining({ task: 'own the PR', parentId: parent, fork: true }),
+        );
+      });
+
+      /*
+        Main names the parent by its terminal id, fixed in the pty's
+        environment. After a `/clear` the live row over that terminal is the
+        successor, and the retired row may have been evicted by then.
+      */
+      it('splits from the live successor after a /clear, even once the retired row is gone', () => {
+        vi.mocked(isDesktop).mockReturnValue(true);
+        const terminal = useHiveStore.getState().spawnSession('nova-web', '', 'sonnet', 'low');
+        const state = useHiveStore.getState();
+        const retired = state.entities[terminal];
+        if (retired === undefined || !isSession(retired)) throw new Error('no session');
+        const { [terminal]: _evicted, ...rest } = state.entities;
+        useHiveStore.setState({
+          entities: {
+            ...rest,
+            'sess-successor': { ...retired, id: 'sess-successor', terminalId: terminal, model: 'opus', effort: 'high' },
+          },
+          order: [...state.order.filter((id) => id !== terminal), 'sess-successor'],
+        });
+
+        useHiveStore.getState().splitSession({ parentId: terminal, task: 'own the PR', fork: true });
+
+        const after = useHiveStore.getState();
+        const childId = after.order.at(-1)!;
+        expect(childId).not.toBe('sess-successor');
+        expect(after.entities[childId]).toMatchObject({ project: 'nova-web', model: 'opus', effort: 'high' });
+        // Main keys its transcripts by the terminal, so the fork lookup keeps it.
+        expect(requestSpawn).toHaveBeenLastCalledWith(
+          childId,
+          'nova-web',
+          expect.objectContaining({ parentId: terminal, fork: true }),
+        );
+        const { result } = renderHook(() => useSplitParentLabel(terminal));
+        expect(result.current).toBe(entityLabel(after.entities['sess-successor']!));
+      });
+
+      it('lists the live split children, and only those, for the stage to mount hidden', () => {
+        const parent = useHiveStore.getState().spawnSession('nova-web');
+        useHiveStore.getState().splitSession({ parentId: parent, task: 'a', fork: false });
+        const child = useHiveStore.getState().order.at(-1)!;
+        const { result } = renderHook(() => useSplitChildIds());
+
+        expect(result.current).toEqual([child]);
+
+        act(() => useHiveStore.getState().setSessionStatus(child, 'terminated'));
+        expect(result.current).toEqual([]);
+      });
+
+      it('does nothing for a parent it does not know', () => {
+        const ordered = useHiveStore.getState().order.length;
+
+        useHiveStore.getState().splitSession({ parentId: 'sess-nope', task: 't', fork: false });
+
+        expect(useHiveStore.getState().order).toHaveLength(ordered);
+      });
     });
 
     it('stamps the harness that drives it (HIVE-240)', () => {
@@ -3384,6 +3490,17 @@ describe('hive-store', () => {
       const entity = useHiveStore.getState().entities[id];
       return entity && isSession(entity) ? entity.status : undefined;
     };
+
+    it("restores a split child's parent, and invents none (#369)", () => {
+      useHiveStore.getState().hydrateSessions([
+        record({ id: 'sess-02', parentId: 'sess-01' }),
+        record({ id: 'sess-03' }),
+      ]);
+
+      const entities = useHiveStore.getState().entities;
+      expect(entities['sess-02']).toMatchObject({ parentId: 'sess-01' });
+      expect(entities['sess-03']).not.toHaveProperty('parentId');
+    });
 
     it('restores a record that was running as closed, not working', () => {
       // The whole inference: the file says `working`, and it plainly is not.

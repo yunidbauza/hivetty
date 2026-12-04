@@ -190,6 +190,7 @@ import {
   SESSION_EFFORTS,
   SESSION_MODELS,
   type SessionNameOrigin,
+  type SessionSplitEvent,
 } from '@shared/session-contract';
 import type {
   SessionHistoryEntry,
@@ -403,6 +404,16 @@ export type PrSource =
  * session on the correct card, not right enough to rewrite what the row is
  * called while the user is looking at it.
  */
+/** What makes a spawn a split's child (#369). All optional; absent is an ordinary spawn. */
+export interface SpawnSessionOptions {
+  /** The row it was split from. Recorded on the entity and sent to main as lineage. */
+  parentId?: string;
+  /** Fork the parent's conversation rather than start blank. */
+  fork?: boolean;
+  /** `false` leaves the person where they are; the row appears in the fleet without taking the stage. */
+  focus?: boolean;
+}
+
 export interface SetSessionTicketOptions {
   /**
    * How the key was learned. Defaults to `'prompt'`, the spoken-intent
@@ -686,7 +697,18 @@ interface HiveState {
     effort?: Effort,
     /** The Jira issue this session is being started for (HIVE-73). */
     ticket?: string,
+    /**
+     * A split's child (#369): its parent, whether to fork the parent's
+     * conversation, and `focus: false` to leave the person where they are.
+     */
+    options?: SpawnSessionOptions,
   ) => string;
+  /**
+   * A session asked to split a side topic off (#369): spawn its child on the
+   * parent's own project, model and effort, in the background. A parent this
+   * store does not hold is ignored, since there is nothing to inherit from.
+   */
+  splitSession: (event: SessionSplitEvent) => void;
   /**
    * Open a terminal in a project: a login shell with no Claude typed into it
    * (terminals). The entity is created at once; on desktop the spawn is asked
@@ -2305,7 +2327,7 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
    * no store subscribes to the other. That keeps the dependency one-way and
    * makes the cross-store effect visible at the call site.
    */
-  spawnSession: (projectId, task, model, effort, ticket) => {
+  spawnSession: (projectId, task, model, effort, ticket, options = {}) => {
     const id = nextSessionId(get().entities);
     // Resolved once: the seed transcript quotes them back, so a default applied
     // in two places could print one model and record another.
@@ -2343,6 +2365,8 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
        * absent one, and the store's snapshots are compared in tests.
        */
       ...(ticket ? { ticket } : {}),
+      // A split's child (#369): lineage, so the fleet table can say where it came from.
+      ...(options.parentId === undefined ? {} : { parentId: options.parentId }),
       /**
        * Named up front only when a ticket said what to call it, and **pinned**
        * with it (HIVE-108). Spread for the same reason `ticket` is: an explicit
@@ -2451,6 +2475,8 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
         ...(task === undefined ? {} : { task }),
         model: resolvedModel,
         effort: resolvedEffort,
+        ...(options.parentId === undefined ? {} : { parentId: options.parentId }),
+        ...(options.fork === true ? { fork: true } : {}),
         /*
           No `name` (HIVE-108). It used to be sent here whenever a ticket named
           the row, which is precisely the case that most wants an inferred name
@@ -2510,9 +2536,27 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
       });
     }
 
-    useUiStore.getState().openTab(id, 'sessions');
+    // A split's child arrives in the background (#369): the person stays with the parent.
+    if (options.focus !== false) useUiStore.getState().openTab(id, 'sessions');
 
     return id;
+  },
+
+  /**
+   * `parentId` is the caller's **terminal** id, the one fixed in its pty's
+   * environment. After a `/clear` the live row over that terminal is the
+   * successor, and the retired row may already be evicted, so the child takes
+   * the successor's project, model and effort. Main still gets the terminal
+   * id: its transcripts are keyed by it, and the fork resolves there.
+   */
+  splitSession: ({ parentId, task, fork }) => {
+    const parent = get().entities[currentSessionIn(get(), parentId)];
+    if (parent === undefined || !isSession(parent)) return;
+    get().spawnSession(parent.project, task, parent.model, parent.effort, undefined, {
+      parentId,
+      fork,
+      focus: false,
+    });
   },
 
   /**
@@ -4187,6 +4231,8 @@ export const useHiveStore = create<HiveState>()((set, get) => ({
           */
           ...(item.namePinned === true ? { namePinned: true } : {}),
           ...(item.ticket === undefined ? {} : { ticket: item.ticket }),
+          // A split's lineage (#369), so a restored child still says where it came from.
+          ...(item.parentId === undefined ? {} : { parentId: item.parentId }),
           ...(item.branch === undefined ? {} : { branch: item.branch }),
           ...(item.cwd === undefined ? {} : { cwd: item.cwd }),
           /*
@@ -6437,6 +6483,22 @@ export const useEntity = (id: string) =>
   useHiveStore((state) => state.entities[id]);
 
 /**
+ * The label of an entity by id, or `undefined` when there is no id or no such
+ * entity (#369: a split child's parent, for its "split from" marker). A string,
+ * so the row re-renders when the parent is renamed and not on its every status tick.
+ */
+/**
+ * What a split child's row calls its parent (#369). `parentId` is a terminal
+ * id, so this names the live row over that terminal: after a `/clear`, the
+ * successor rather than the conversation it replaced.
+ */
+export const useSplitParentLabel = (terminalId: string | undefined) =>
+  useHiveStore((state) => {
+    const entity = terminalId === undefined ? undefined : state.entities[currentSessionIn(state, terminalId)];
+    return entity === undefined ? undefined : entityLabel(entity);
+  });
+
+/**
  * Whether a tab the Sessions place would return to has nothing left to show:
  * its row is gone, or its session ended. The bar then lands on the Overmind
  * (ui-store `selectPlace`). `'orch'` is never gone.
@@ -6800,6 +6862,26 @@ export const useFleetNavOrder = (): string[] =>
  * nobody can see. The stage needs the union: everything the table can reach,
  * then every terminal in the order it started.
  */
+/**
+ * Live split children (#369), for the stage to mount hidden. A child opens in
+ * the background, and a terminal nobody has mounted acks nothing, so main
+ * would pause it at the high-water mark. See `TerminalHost`'s `warmIds`.
+ */
+export const useSplitChildIds = () =>
+  useHiveStore(
+    useShallow((state) =>
+      state.order.filter((id) => {
+        const entity = state.entities[id];
+        return (
+          entity !== undefined &&
+          isSession(entity) &&
+          entity.parentId !== undefined &&
+          !isEnded(entity.status)
+        );
+      }),
+    ),
+  );
+
 export const useTerminalHostIds = () =>
   useHiveStore(
     useShallow((state) => {
@@ -7860,6 +7942,9 @@ export const useSetSessionTicket = () =>
   useHiveStore((state) => state.setSessionTicket);
 
 /** `/clear`: main reports the conversation boundary through this. */
+/** #369: spawn a split's child, in the background. */
+export const useSplitSession = () => useHiveStore((state) => state.splitSession);
+
 export const useClearSession = () =>
   useHiveStore((state) => state.clearSession);
 

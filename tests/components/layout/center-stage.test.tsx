@@ -878,6 +878,36 @@ describe('CenterStage — terminals', () => {
   });
 });
 
+describe('CenterStage — a split child (#369)', () => {
+  beforeEach(() => {
+    useHiveStore.getState().reset();
+    seedDemoFleet();
+    useUiStore.getState().reset();
+    resetTerminalInstances();
+    resetFitAddonInstances();
+    resetWebLinksAddonInstances();
+  });
+
+  /*
+    The child opens in the background, so it gets no visit, and an unmounted
+    terminal acks nothing: main would pause it at the high-water mark. The
+    stage mounts it hidden at once, and the parent stays on screen.
+  */
+  it('mounts the child hidden at once, and leaves the parent on screen', () => {
+    useUiStore.getState().openTab('hero-refresh', 'sessions');
+    render(<CenterStage />);
+    const before = terminalInstances.length;
+
+    act(() => {
+      useHiveStore.getState().splitSession({ parentId: 'hero-refresh', task: 'own the PR', fork: false });
+    });
+
+    expect(terminalInstances).toHaveLength(before + 1);
+    expect(visibleSurfaces()).toHaveLength(1);
+    expect(useUiStore.getState().activeTab).toBe('hero-refresh');
+  });
+});
+
 describe('CenterStage — an ended session (HIVE-211)', () => {
   beforeEach(() => {
     useHiveStore.getState().reset();

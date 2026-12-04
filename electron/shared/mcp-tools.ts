@@ -15,6 +15,7 @@ import {
   PR_MERGE_TOOL,
   PR_TOOL,
   PROJECT_AUTO_MERGE_TOOL,
+  SESSION_SPLIT_TOOL,
   PROJECTS_TOOL,
 } from './ledger-tools';
 import {
@@ -398,6 +399,33 @@ export function createToolHandlers(
   };
 
   /**
+   * A split (#369): the topic and mode checked here, so a model that forgot
+   * one hears it without a round trip. The rest is the receiver's guard. The
+   * answer is phrased as an instruction, because what the model does next (stop
+   * working on that topic) is the half of a split no code can enforce.
+   */
+  const sessionSplit = async (args: Record<string, unknown>): Promise<CallToolResult> => {
+    const topic = stringArg(args, 'topic');
+    const mode = args['mode'];
+    if (topic === undefined || (mode !== 'fork' && mode !== 'brief')) {
+      return failed('session_split needs topic (one sentence) and mode ("fork" or "brief")');
+    }
+    const brief = stringArg(args, 'brief');
+
+    try {
+      await client.sessionSplit({ topic, mode, ...(brief === undefined ? {} : { brief }) });
+    } catch (cause) {
+      if (cause instanceof ReceiverError) return failed(`session_split: ${cause.message}`);
+      throw cause;
+    }
+
+    return ok(
+      `A new session is opening in the background for: ${topic} (${mode}). ` +
+        'The person stays in this session. This session keeps its own thread; stop working on that topic here.',
+    );
+  };
+
+  /**
    * The auto-merge switch (retro B): one project by id or key, one boolean.
    * The answer leads with what changed, then the directory as `projects`
    * reads it after the write. A refusal is the receiver's reason, named.
@@ -674,6 +702,7 @@ export function createToolHandlers(
       JIRA_COMMENT_TOOL,
       JIRA_USERS_TOOL,
       PROJECT_AUTO_MERGE_TOOL,
+      SESSION_SPLIT_TOOL,
       APPROVE_TOOL,
     ],
 
@@ -712,6 +741,8 @@ export function createToolHandlers(
             return await jiraUsers(args);
           case 'project_auto_merge':
             return await projectAutoMerge(args);
+          case 'session_split':
+            return await sessionSplit(args);
           case 'ledger_read':
             return await read(args);
           case 'ledger_post':

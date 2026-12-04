@@ -19,6 +19,7 @@ import {
   useSetSessionStatus,
   useSetSessionTicket,
   useSetTerminalForeground,
+  useSplitSession,
 } from '@stores/hive-store';
 
 /**
@@ -69,6 +70,7 @@ export function useSessionStatus(): void {
   const renameSession = useRenameSession();
   const clearSession = useClearSession();
   const finishSession = useFinishSession();
+  const splitSession = useSplitSession();
   const setSessionBranch = useSetSessionBranch();
   const markSessionReady = useMarkSessionReady();
   const setSessionTicket = useSetSessionTicket();
@@ -118,6 +120,16 @@ export function useSessionStatus(): void {
      * observer, and a second mount would mean a second listener for one
      * broadcast.
      */
+    /**
+     * A session asked to split a side topic off (#369). Main has already
+     * checked capacity and composed the child's first prompt; this window mints
+     * the row, as it does for `/clear`'s successor, because entity ids are the
+     * renderer's. The store looks the parent up and keeps the person on it.
+     */
+    const disposeSplit = bridge.session.onSplit((event) => {
+      splitSession(event);
+    });
+
     const disposeFinished = bridge.session.onFinished(
       ({ entityId, resumable }) => {
         finishSession(entityId, resumable);
@@ -290,6 +302,7 @@ export function useSessionStatus(): void {
       disposeStatus();
       disposeName();
       disposeCleared();
+      disposeSplit();
       disposeFinished();
       disposeReady();
       for (const timer of settling.values()) clearTimeout(timer);
@@ -306,6 +319,7 @@ export function useSessionStatus(): void {
     setSessionStatus,
     renameSession,
     clearSession,
+    splitSession,
     finishSession,
     setSessionBranch,
     markSessionReady,

@@ -85,6 +85,16 @@ describe('session history', () => {
       });
     });
 
+    it("reads a split's parent back, and drops one that is not text (#369)", () => {
+      const history = createSessionHistory(file, () => 1000);
+      history.record('sess-02', { project: 'p', task: 't', status: 'working', parentId: 'sess-01' });
+      history.flush();
+      expect(readHistory(file)[0]).toMatchObject({ id: 'sess-02', parentId: 'sess-01' });
+
+      writeFileSync(file, JSON.stringify([{ id: 'sess-03', project: 'p', task: '', status: 'working', createdAt: 1, parentId: 7 }]));
+      expect(readHistory(file)[0]).not.toHaveProperty('parentId');
+    });
+
     it('keeps createdAt from the first write, not the last', () => {
       let clock = 1000;
       const history = createSessionHistory(file, () => clock);

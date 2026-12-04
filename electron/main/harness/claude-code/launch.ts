@@ -150,6 +150,7 @@ export const sessionCommand = (
     name,
     sessionUuid,
     resume = false,
+    forkFrom,
     settingsPath,
     pluginDir,
     mcpConfig,
@@ -188,8 +189,15 @@ export const sessionCommand = (
      * main's own spawn path where no IPC guard ever ran.
      */
     ...(name !== undefined && isSendableSessionName(name) ? ['--name', name] : []),
+    /*
+      A fork (#369) needs both ids: `--session-id` beside `--resume` is refused
+      by the CLI unless `--fork-session` is there too ("--session-id with
+      --continue or --resume also needs --fork-session", verified against it).
+    */
     ...(sessionUuid !== undefined && UUID_PATTERN.test(sessionUuid)
-      ? [resume ? '--resume' : '--session-id', sessionUuid]
+      ? forkFrom !== undefined && UUID_PATTERN.test(forkFrom)
+        ? ['--resume', forkFrom, '--fork-session', '--session-id', sessionUuid]
+        : [resume ? '--resume' : '--session-id', sessionUuid]
       : []),
     ...(settings === undefined ? [] : ['--settings', shellQuote(settings)]),
     ...(plugin === undefined ? [] : ['--plugin-dir', shellQuote(plugin)]),

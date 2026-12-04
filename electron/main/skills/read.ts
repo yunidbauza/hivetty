@@ -3,7 +3,7 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
-  RESERVED_SKILL_NAME,
+  RESERVED_SKILL_NAMES,
   SKILL_NAME_PATTERN,
   type BundleManifest,
 } from '@shared/skills-contract';
@@ -175,8 +175,8 @@ export async function readUserSkills(root: string): Promise<SkillsRead> {
       invalid.push({ name, path, reason });
     };
 
-    if (name === RESERVED_SKILL_NAME) {
-      reject('"done" is reserved by HiveTTY — rename the folder.');
+    if (RESERVED_SKILL_NAMES.includes(name)) {
+      reject(`"${name}" is reserved by HiveTTY — rename the folder.`);
       continue;
     }
     if (!SKILL_NAME_PATTERN.test(name)) {

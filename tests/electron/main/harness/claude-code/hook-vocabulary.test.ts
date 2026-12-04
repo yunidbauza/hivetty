@@ -1,9 +1,13 @@
+import { execFileSync } from 'node:child_process';
+
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   HOOK_EVENTS,
   hookContextReply,
   noticeSignal,
+  SPLIT_GUIDANCE,
+  splitGuidanceCommand,
   toSignal,
 } from '../../../../../electron/main/harness/claude-code/hook-vocabulary';
 import { createStatusTracker } from '../../../../../electron/main/hooks/tracker';
@@ -115,5 +119,22 @@ describe('Claude through the signal to today’s status and card (HIVE-237)', ()
     n.observe(CH.sessionStatus, { entityId: 'e', status: 'working', signal: toSignal('UserPromptSubmit') });
     n.observe(CH.sessionStatus, { entityId: 'e', status: 'idle', signal: toSignal('Stop') });
     expect(raise).toHaveBeenCalledWith(expect.objectContaining({ kind: 'session.idle', title: 'is yours again' }));
+  });
+});
+
+describe('the split guidance (#369)', () => {
+  it('has no single quote, so it cannot break out of its shell quoting', () => {
+    expect(SPLIT_GUIDANCE).not.toContain("'");
+  });
+
+  it('names the tool and asks before splitting', () => {
+    expect(SPLIT_GUIDANCE).toContain('session_split');
+    expect(SPLIT_GUIDANCE).toMatch(/never split without/i);
+  });
+
+  it('prints exactly the guidance when run by a shell', () => {
+    const stdout = execFileSync('sh', ['-c', splitGuidanceCommand()], { encoding: 'utf8' });
+
+    expect(stdout).toBe(`${SPLIT_GUIDANCE}\n`);
   });
 });

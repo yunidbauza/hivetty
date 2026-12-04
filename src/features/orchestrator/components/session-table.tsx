@@ -36,6 +36,7 @@ import {
   usePlanProgress,
   useResumeSession,
   useSessionPr,
+  useSplitParentLabel,
 } from '@stores/hive-store';
 import { useActiveTab, useExpandEnded, useSelId, useSessionsProject, useSetSelId } from '@stores/ui-store';
 
@@ -617,6 +618,8 @@ function SessionTableRow({
   // The agents on a quiet session's work, `idle (shipper)`; before the guard, as every hook here.
   const delegate = useDelegateWord(entity !== undefined && isSession(entity) ? entity : undefined);
   const delegateTitle = useDelegateTitle(entity !== undefined && isSession(entity) ? entity : undefined);
+  // A split child's parent, by label (#369); before the guard, as every hook here.
+  const parentLabel = useSplitParentLabel(entity !== undefined && isSession(entity) ? entity.parentId : undefined);
   /**
    * The row's pull request, resolved from the live GitHub list (HIVE-100).
    *
@@ -767,8 +770,14 @@ function SessionTableRow({
         still readable on hover. Without it the ellipsis is a dead end — the
         agent picks these names and they can be longer than any column.
       */}
-      <span className={cn(COL.session, ended ? 'text-subtle' : 'text-ink')} title={entityLabel(entity)}>
+      <span
+        className={cn(COL.session, ended ? 'text-subtle' : 'text-ink')}
+        title={parentLabel === undefined ? entityLabel(entity) : `${entityLabel(entity)}, split from ${parentLabel}`}
+      >
         {entityLabel(entity)}
+        {parentLabel === undefined ? null : (
+          <span className="ml-2 text-ui-sm text-subtle">split from {parentLabel}</span>
+        )}
       </span>
       <span className={cn(COL.project, 'text-subtle')} title={entity.project}>
         {entity.project}

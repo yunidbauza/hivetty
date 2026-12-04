@@ -30,6 +30,16 @@ interface TerminalHostProps {
   /** Which entry is on screen. `null` shows nothing. */
   activeId: string | null;
   /**
+   * Entries to mount hidden before their first visit (#369).
+   *
+   * Lazy mounting has a cost for a process that is already running: nothing
+   * parses its output, so nothing acks it, and main pauses the pty at the
+   * high-water mark. A split's child is spawned to work in the background, so
+   * it gets a real reader at once while the screen stays where it was. Added
+   * to the visit order the moment it appears, so its place never moves.
+   */
+  warmIds?: readonly string[];
+  /**
    * The entry whose process has ended, if any (story 108).
    *
    * One id rather than a flag per entry, because the caller knows the status of
@@ -77,6 +87,7 @@ interface TerminalHostProps {
 export function TerminalHost({
   entries,
   activeId,
+  warmIds,
   endedId = null,
   palette,
   fontFamily,
@@ -94,6 +105,14 @@ export function TerminalHost({
       current.includes(activeId) ? current : [...current, activeId],
     );
   }, [activeId]);
+
+  useEffect(() => {
+    if (warmIds === undefined || warmIds.length === 0) return;
+    setVisited((current) => {
+      const added = warmIds.filter((id) => !current.includes(id));
+      return added.length === 0 ? current : [...current, ...added];
+    });
+  }, [warmIds]);
 
   /**
    * Ordered by first visit rather than by `entries`, so a re-ordered session

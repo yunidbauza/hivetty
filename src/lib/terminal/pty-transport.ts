@@ -368,6 +368,10 @@ export interface SpawnOptions {
    * it would otherwise have been, so this module never has to know the answer.
    */
   resume?: boolean;
+  /** The row a split came from (#369): an entity id, which main records as lineage. */
+  parentId?: string;
+  /** Fork {@link SpawnOptions.parentId}'s conversation; main resolves it, and decides whether it can. */
+  fork?: boolean;
 }
 
 /**
@@ -447,7 +451,7 @@ function withSpawnChannel(
 export function requestSpawn(
   entityId: string,
   projectId: string,
-  { task, model, effort, name, resume }: SpawnOptions = {},
+  { task, model, effort, name, resume, parentId, fork }: SpawnOptions = {},
 ): Promise<SpawnOutcome> {
   /** See the spread below for why this is flattened rather than passed as typed. */
   const wireTask = flattenLines(task ?? '');
@@ -510,6 +514,9 @@ export function requestSpawn(
        * "nothing beyond the declared fields" test meaning what it says.
        */
       ...(resume === true ? { resume: true } : {}),
+      // #369, and on the same rule: absent unless there is something to say.
+      ...(parentId === undefined ? {} : { parentId }),
+      ...(fork === true ? { fork: true } : {}),
     }),
   );
 }
@@ -608,7 +615,21 @@ function createTransport(
        * arriving mid-replay would otherwise be delivered ahead of the history it
        * follows.
        */
-      if (channel.buffer.length > 0) cb(channel.buffer.join(''));
+      /*
+        The replay acks the last batch it covers (#369). Output that arrived
+        while nothing was mounted is still held by main, and past the
+        high-water mark main paused the pty, so no live chunk will come to
+        carry an ack. Without this, opening a session that ran unmounted
+        would never wake it. Chunks the cap already evicted are acked with it:
+        nothing will ever render them.
+      */
+      if (channel.buffer.length > 0) {
+        const covered = channel.lastSeq;
+        cb(
+          channel.buffer.join(''),
+          covered === null ? undefined : () => pty().ack({ sessionId: entityId, seq: covered }),
+        );
+      }
 
       channel.subscribers.add(cb);
 

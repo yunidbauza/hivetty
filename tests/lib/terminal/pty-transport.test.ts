@@ -204,6 +204,18 @@ describe('PtyTransport — subscribe before spawn', () => {
     expect(second[0]).not.toHaveProperty('resume');
   });
 
+  it("sends a split's parent, and fork only as true (#369)", async () => {
+    await requestSpawn('sess-c', 'nova-web', { task: 't', parentId: 'sess-a', fork: true });
+    await requestSpawn('sess-d', 'nova-web', { task: 't', parentId: 'sess-a', fork: false });
+    await requestSpawn('sess-e', 'nova-web', { task: 't' });
+
+    const sentFor = (id: string) => vi.mocked(bridge.spawn).mock.calls.find(([request]) => request.sessionId === id)![0];
+    expect(sentFor('sess-c')).toMatchObject({ parentId: 'sess-a', fork: true });
+    expect(sentFor('sess-d')).toMatchObject({ parentId: 'sess-a' });
+    expect(sentFor('sess-d')).not.toHaveProperty('fork');
+    expect(sentFor('sess-e')).not.toHaveProperty('parentId');
+  });
+
   it('spawns once for two subscribers on one entity, and feeds both', () => {
     // A per-subscriber spawn would fork a second `claude` in the same
     // repository — a data-loss bug wearing a rendering bug's clothes.
@@ -338,6 +350,30 @@ describe('PtyTransport — flow control', () => {
 
     report?.();
     expect(bridge.ack).toHaveBeenCalledWith({ sessionId: 'sess-a', seq: 7 });
+  });
+
+  /*
+    A session that ran while nothing was mounted, a split child opening in the
+    background (#369), has output main is still holding. Past the high-water
+    mark main paused it, so no live chunk will come to carry an ack. The replay
+    is the only thing the surface parses, so it must ack what it covered, or
+    opening the session never wakes it.
+  */
+  it('acks the replay up to the last batch it covers, once the surface has parsed it', () => {
+    const transport = createPtyTransport('sess-a', 'nova-web');
+    transport.onData(() => {})();
+    pushData('sess-a', 'while-unmounted', 1);
+    pushData('sess-a', 'still-unmounted', 2);
+    expect(bridge.ack).not.toHaveBeenCalled();
+
+    let report: (() => void) | undefined;
+    transport.onData((chunk, parsed) => {
+      if (chunk.includes('while-unmounted')) report = parsed;
+    });
+    expect(bridge.ack).not.toHaveBeenCalled();
+
+    report?.();
+    expect(bridge.ack).toHaveBeenCalledWith({ sessionId: 'sess-a', seq: 2 });
   });
 
   it('offers no ack for lines it generated itself', () => {

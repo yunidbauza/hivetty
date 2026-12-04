@@ -511,6 +511,40 @@ export const PROJECT_AUTO_MERGE_TOOL: McpToolDefinition = {
 };
 
 /**
+ * Split a side topic off into a new session (#369).
+ *
+ * The consent rule lives in the description because the description is all
+ * a model reads before calling: the app raises no card for this, by design.
+ * The person has already said yes in the conversation, and a second click
+ * after that is friction rather than safety. The caller is the authenticated
+ * header, so nothing here can name another session as the parent.
+ */
+export const SESSION_SPLIT_TOOL: McpToolDefinition = {
+  name: 'session_split',
+  description:
+    'Split a side topic off into a new HiveTTY session in this project, so this session keeps its own thread. Only call it after the person has agreed to the split in this conversation: offer it first, and never split on your own. mode "fork" gives the new session this whole conversation; use it when the topic depends on what was found here. mode "brief" starts it fresh from only the brief you write, which keeps its context small; use it when the topic stands alone. The new session opens in the background and the person stays here. After it succeeds, stop working on that topic in this session.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      topic: {
+        type: 'string',
+        description: 'What the new session owns, in one sentence. It becomes part of its first prompt.',
+      },
+      mode: {
+        type: 'string',
+        enum: ['fork', 'brief'],
+        description: 'fork: carry this conversation over. brief: start fresh from `brief`.',
+      },
+      brief: {
+        type: 'string',
+        description: 'Brief mode only, and required there: the handoff the new session starts from. Say what was found, where (files, links), and what is left to do.',
+      },
+    },
+    required: ['topic', 'mode'],
+  },
+};
+
+/**
  * The agents directory — served beside the ledger tools, and not one of them
  * (HIVE-127).
  *

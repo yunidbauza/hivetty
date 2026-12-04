@@ -19,6 +19,11 @@ import type {
 import type { StatusSignal } from '../../../../electron/shared/harness-contract';
 import { CH } from '../../../../electron/shared/ipc-contract';
 import type { SessionMetrics } from '../../../../electron/shared/metrics-contract';
+import {
+  SessionSplitRefused,
+  type SessionSplitReply,
+  type SessionSplitRequest,
+} from '../../../../electron/shared/session-contract';
 import type { SessionRecord } from '../../../../electron/shared/session-history-contract';
 
 import { claudeCodeAdapter } from '../../../../electron/main/harness/claude-code';
@@ -31,6 +36,7 @@ import {
 } from '../../../../electron/main/sessions';
 import { MIN_INTERVAL_MS } from '../../../../electron/main/sessions/git';
 import { createSessionHistory } from '../../../../electron/main/sessions/history';
+import { splitTask } from '../../../../electron/main/sessions/split';
 
 /**
  * The sessions layer (story 096).
@@ -1580,6 +1586,92 @@ describe('spawn preconditions', () => {
     capped.dispose();
   });
 
+  describe('a split (#369)', () => {
+    const splitting = (maxSessions = 24, localWindow: () => boolean = () => true) => {
+      let onSessionSplit!: (caller: string, request: SessionSplitRequest) => SessionSplitReply;
+      const instance = createSessions({
+        supervisor,
+        send: (channel, payload) => sent.push({ channel, payload: payload as Record<string, unknown> }),
+        config: () => CONFIG,
+        userDataPath: USER_DATA_PATH,
+        newSessionUuid: () => TEST_UUID,
+        maxSessions,
+        localWindow,
+        hooks: {
+          envFor: () => ({}),
+          start: (opts: { onSessionSplit: typeof onSessionSplit }) => {
+            onSessionSplit = opts.onSessionSplit;
+            return Promise.resolve();
+          },
+          stop: () => Promise.resolve(),
+          writeContainerSession: () => Promise.resolve(null),
+        } as unknown as Parameters<typeof createSessions>[0]['hooks'],
+      });
+      return { instance, split: (caller: string, request: SessionSplitRequest) => onSessionSplit(caller, request) };
+    };
+
+    it('pushes the child to this window, with the task main composed, and answers the reply', () => {
+      const { instance, split } = splitting();
+      instance.open(OPEN);
+
+      expect(split('hero-refresh', { topic: 'open the PR', mode: 'fork' })).toEqual({
+        parentId: 'hero-refresh',
+        mode: 'fork',
+      });
+      expect(sent.filter((entry) => entry.channel === CH.sessionSplit)).toEqual([
+        {
+          channel: CH.sessionSplit,
+          payload: { parentId: 'hero-refresh', task: splitTask({ topic: 'open the PR', mode: 'fork' }), fork: true },
+        },
+      ]);
+      instance.dispose();
+    });
+
+    /*
+      Only a local window acts on the push, and the tool tells the model the
+      session is opening. With no window (server mode, or macOS with the
+      window closed) that would be a promise nothing keeps.
+    */
+    it('refuses with a reason the model can relay when no window can open the child', () => {
+      const { instance, split } = splitting(24, () => false);
+      instance.open(OPEN);
+
+      expect(() => split('hero-refresh', { topic: 't', mode: 'brief', brief: 'x' })).toThrow(SessionSplitRefused);
+      expect(() => split('hero-refresh', { topic: 't', mode: 'brief', brief: 'x' })).toThrow(/no HiveTTY window/);
+      expect(sent.filter((entry) => entry.channel === CH.sessionSplit)).toEqual([]);
+      instance.dispose();
+    });
+
+    it('sends a brief as a fresh spawn', () => {
+      const { instance, split } = splitting();
+      instance.open(OPEN);
+
+      split('hero-refresh', { topic: 't', mode: 'brief', brief: 'found x' });
+
+      expect(sent.find((entry) => entry.channel === CH.sessionSplit)?.payload).toMatchObject({ fork: false });
+      instance.dispose();
+    });
+
+    it('refuses at capacity, before anything is pushed', () => {
+      const { instance, split } = splitting(1);
+      instance.open(OPEN);
+
+      expect(() => split('hero-refresh', { topic: 't', mode: 'brief', brief: 'b' })).toThrow(
+        new SessionSplitRefused('session limit reached (1)'),
+      );
+      expect(sent.some((entry) => entry.channel === CH.sessionSplit)).toBe(false);
+      instance.dispose();
+    });
+
+    it('refuses a fork from a session with no conversation yet', () => {
+      const { instance, split } = splitting();
+
+      expect(() => split('ghost', { topic: 't', mode: 'fork' })).toThrow(SessionSplitRefused);
+      expect(sent.some((entry) => entry.channel === CH.sessionSplit)).toBe(false);
+      instance.dispose();
+    });
+  });
+
   it('says the host is unavailable rather than blaming the config', () => {
     /**
      * A crash-blocked host cannot start anything. Saying "not mapped" would
@@ -1962,14 +2054,19 @@ describe('the history', () => {
   /** The hook runtime's metrics callback, captured when `createSessions` starts it (Pro #273). */
   let onMetrics: ((entityId: string, metrics: SessionMetrics) => void) | undefined;
 
-  const withHistory = (written: Written[], resumable?: Record<string, string>) =>
+  const withHistory = (
+    written: Written[],
+    resumable?: Record<string, string>,
+    newSessionUuid: () => string = () => TEST_UUID,
+    config: () => typeof CONFIG = () => CONFIG,
+  ) =>
     createSessions({
       supervisor,
       send: (channel, payload) =>
         sent.push({ channel, payload: payload as Record<string, unknown> }),
-      config: () => CONFIG,
+      config,
       userDataPath: USER_DATA_PATH,
-      newSessionUuid: () => TEST_UUID,
+      newSessionUuid,
       hooks: {
         envFor: () => ({}),
         start: (opts: { onMetrics: (entityId: string, metrics: SessionMetrics) => void }) => {
@@ -2234,6 +2331,100 @@ describe('the history', () => {
       } finally {
         caps.resume = 'by-id';
       }
+    });
+
+    describe('fork (#369)', () => {
+      const PARENT = '22222222-2222-4222-8222-222222222222';
+      const CHILD = '33333333-3333-4333-8333-333333333333';
+      const CHILD_OPEN = { entityId: 'hero-child', projectId: 'nova-web', cols: 80, rows: 24 };
+
+      it("forks the parent's live conversation under a uuid of its own, task kept, lineage recorded", () => {
+        const written: Written[] = [];
+        const uuids = [PARENT, CHILD];
+        const sessions = withHistory(written, {}, () => uuids.shift()!);
+        sessions.open(OPEN);
+        settle(mintedFor('hero-refresh'));
+        sessions.open({ ...CHILD_OPEN, parentId: 'hero-refresh', fork: true, task: 'own the PR' });
+        settle(mintedFor('hero-child'));
+
+        expect(supervisor.write).toHaveBeenCalledWith(
+          mintedFor('hero-child'),
+          `unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN; claude --resume ${PARENT} --fork-session --session-id ${CHILD} -- 'own the PR' && exit`,
+        );
+        expect(patchesFor(written, 'hero-child')[0]).toMatchObject({
+          parentId: 'hero-refresh',
+          sessionUuid: CHILD,
+          task: 'own the PR',
+        });
+      });
+
+      const typedFor = (entityId: string) =>
+        vi
+          .mocked(supervisor.write)
+          .mock.calls.filter(([id]) => id === mintedFor(entityId))
+          .map(([, text]) => text)
+          .join('\n');
+
+      it('a brief child of a live parent starts blank, with its lineage recorded', () => {
+        const written: Written[] = [];
+        const uuids = [PARENT, CHILD];
+        const sessions = withHistory(written, {}, () => uuids.shift()!);
+        sessions.open(OPEN);
+        settle(mintedFor('hero-refresh'));
+        sessions.open({ ...CHILD_OPEN, parentId: 'hero-refresh', task: 'own the PR' });
+        settle(mintedFor('hero-child'));
+
+        expect(typedFor('hero-child')).toContain(`--session-id ${CHILD} -- 'own the PR'`);
+        expect(typedFor('hero-child')).not.toContain('--fork-session');
+        expect(patchesFor(written, 'hero-child')[0]).toMatchObject({ parentId: 'hero-refresh' });
+      });
+
+      it('a resume wins over a fork', () => {
+        const written: Written[] = [];
+        const uuids = [PARENT, CHILD];
+        const sessions = withHistory(written, { 'hero-child': PRIOR }, () => uuids.shift()!);
+        sessions.open(OPEN);
+        settle(mintedFor('hero-refresh'));
+        sessions.open({ ...CHILD_OPEN, parentId: 'hero-refresh', fork: true, resume: true });
+        settle(mintedFor('hero-child'));
+
+        expect(typedFor('hero-child')).toContain(`--resume ${PRIOR}`);
+        expect(typedFor('hero-child')).not.toContain('--fork-session');
+      });
+
+      it('never forks a session from itself', () => {
+        const written: Written[] = [];
+        const sessions = withHistory(written, {}, () => PARENT);
+        sessions.open({ ...OPEN, parentId: 'hero-refresh', fork: true });
+        settle(mintedFor('hero-refresh'));
+
+        expect(typedFor('hero-refresh')).not.toContain('--fork-session');
+      });
+
+      it("does not fork a parent whose conversation lives under another project's directory", () => {
+        const other = { ...CONFIG.projects[0]!, id: 'other-web', key: 'other', path: '/repos/other-web' };
+        const twoProjects = { ...CONFIG, projects: [...CONFIG.projects, other] } as typeof CONFIG;
+        const written: Written[] = [];
+        const uuids = [PARENT, CHILD];
+        const sessions = withHistory(written, {}, () => uuids.shift()!, () => twoProjects);
+        sessions.open(OPEN);
+        settle(mintedFor('hero-refresh'));
+        sessions.open({ ...CHILD_OPEN, projectId: 'other-web', parentId: 'hero-refresh', fork: true, task: 'own the PR' });
+        settle(mintedFor('hero-child'));
+
+        expect(typedFor('hero-child')).toContain(`--session-id ${CHILD} -- 'own the PR'`);
+        expect(typedFor('hero-child')).not.toContain('--fork-session');
+      });
+
+      it('degrades to a plain spawn that keeps the task when the parent has no live conversation', () => {
+        const written: Written[] = [];
+        withHistory(written, {}, () => CHILD).open({ ...CHILD_OPEN, parentId: 'ghost', fork: true, task: 'own the PR' });
+        settle(mintedFor('hero-child'));
+
+        const typed = vi.mocked(supervisor.write).mock.calls.map(([, text]) => text).join('\n');
+        expect(typed).toContain(`--session-id ${CHILD} -- 'own the PR'`);
+        expect(typed).not.toContain('--fork-session');
+      });
     });
 
     it('resumes the conversation the history names, and says nothing twice', () => {

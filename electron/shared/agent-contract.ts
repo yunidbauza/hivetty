@@ -25,7 +25,7 @@ import {
   type SessionEffort,
   type SessionModel,
 } from './session-contract';
-import { RESERVED_SKILL_NAME, SKILL_NAME_PATTERN } from './skills-contract';
+import { RESERVED_SKILL_NAMES, SKILL_NAME_PATTERN } from './skills-contract';
 
 /** Folder under `~/.hive` holding one directory per agent. */
 export const AGENTS_DIR = 'agents';
@@ -44,10 +44,10 @@ export const AGENT_NAME_PATTERN = SKILL_NAME_PATTERN;
  * Names an agent may not take.
  *
  * Derived, not spelled. `OVERMIND` is the ledger's coordinator identity and
- * `done` is the app-owned skill; writing either string here would leave a
+ * `done` and `split` are the app-owned skills; writing either string here would leave a
  * second copy to keep in step with the file that actually owns it.
  */
-export const RESERVED_AGENT_NAMES = [OVERMIND, RESERVED_SKILL_NAME] as const;
+export const RESERVED_AGENT_NAMES: readonly string[] = [OVERMIND, ...RESERVED_SKILL_NAMES];
 
 /**
  * The shape of a **session** id, which an agent may not take (HIVE-115).
@@ -89,7 +89,7 @@ export const SESSION_ID_PREFIX_PATTERN = /^sess-/;
  * one place and see refused in another.
  */
 export const isReservedAgentName = (name: string): boolean =>
-  (RESERVED_AGENT_NAMES as readonly string[]).includes(name) ||
+  RESERVED_AGENT_NAMES.includes(name) ||
   SESSION_ID_PREFIX_PATTERN.test(name);
 
 /**

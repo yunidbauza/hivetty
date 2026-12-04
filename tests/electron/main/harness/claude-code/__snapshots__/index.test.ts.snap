@@ -602,6 +602,15 @@ exports[`the files a Claude Code session is launched with > alias container set 
             "command": "curl -s -m 3 -o /dev/null -X POST http://gateway:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -822,6 +831,28 @@ Read it closely.
 ",
     "mode": "644",
   },
+  "plugin/skills/split/SKILL.md": {
+    "content": "---
+name: split
+description: >-
+  Split a side topic off into a new HiveTTY session. Use when the person types
+  /hive:split, or agrees to split a side topic you offered.
+---
+The person wants this topic in its own session: $ARGUMENTS
+
+1. If no topic was given, ask for one in one line and stop.
+2. Pick the mode. Use "fork" when the topic depends on what this conversation
+   found: the new session starts with the whole conversation so far. Use
+   "brief" when the topic is small and stands alone: the new session starts
+   fresh, so write the brief it needs. Say what was found, where it lives, and
+   what is left to do.
+3. Call the hive MCP tool \`session_split\` with the topic, the mode,
+   and the brief in brief mode.
+4. Say in one line that the new session is opening in the background. Then
+   stop working on that topic here.
+",
+    "mode": "644",
+  },
 }
 `;
 
@@ -870,6 +901,28 @@ name: review
 description: Review the diff
 ---
 Read it closely.
+",
+    "mode": "644",
+  },
+  "plugin/skills/split/SKILL.md": {
+    "content": "---
+name: split
+description: >-
+  Split a side topic off into a new HiveTTY session. Use when the person types
+  /hive:split, or agrees to split a side topic you offered.
+---
+The person wants this topic in its own session: $ARGUMENTS
+
+1. If no topic was given, ask for one in one line and stop.
+2. Pick the mode. Use "fork" when the topic depends on what this conversation
+   found: the new session starts with the whole conversation so far. Use
+   "brief" when the topic is small and stands alone: the new session starts
+   fresh, so write the brief it needs. Say what was found, where it lives, and
+   what is left to do.
+3. Call the hive MCP tool \`session_split\` with the topic, the mode,
+   and the brief in brief mode.
+4. Say in one line that the new session is opening in the background. Then
+   stop working on that topic here.
 ",
     "mode": "644",
   },
@@ -1082,6 +1135,15 @@ exports[`the files a Claude Code session is launched with > session rewrite cont
             "command": "curl -s -m 3 -o /dev/null -X POST http://host.docker.internal:60123/ready -H \\"x-hive-session: sess-07\\" -H \\"x-hive-token: tok-abc123\\" 2>/dev/null || true"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -1282,6 +1344,15 @@ exports[`the files a Claude Code session is launched with > session settings, co
             "command": "curl -s -m 3 -o /dev/null -X POST http://127.0.0.1:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -1444,6 +1515,15 @@ exports[`the files a Claude Code session is launched with > session settings, co
           {
             "type": "command",
             "command": "curl -s -m 3 -o /dev/null -X POST http://127.0.0.1:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
           }
         ]
       }
@@ -1640,6 +1720,15 @@ exports[`the files a Claude Code session is launched with > session settings, ht
           {
             "type": "command",
             "command": "curl -s -m 3 -o /dev/null -X POST http://127.0.0.1:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
           }
         ]
       }
@@ -1892,6 +1981,15 @@ exports[`the files a Claude Code session is launched with > session settings, ht
           {
             "type": "command",
             "command": "curl -s -m 3 -o /dev/null -X POST http://127.0.0.1:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
           }
         ]
       }
@@ -2322,6 +2420,15 @@ exports[`the files a Claude Code session is launched with > shared exec-env cont
             "command": "curl -s -m 3 -o /dev/null -X POST http://host.docker.internal:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -2683,6 +2790,15 @@ exports[`the files a Claude Code session is launched with > shared exec-env cont
           {
             "type": "command",
             "command": "curl -s -m 3 -o /dev/null -X POST http://host.docker.internal:60123/ready -H \\"x-hive-session: $HIVE_SESSION_ID\\" -H \\"x-hive-token: $HIVE_HOOK_TOKEN\\" 2>/dev/null || true"
+          }
+        ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "printf '%s\\\\n' 'HiveTTY: when a distinct side topic comes up in this session (a ticket to file, an unrelated fix, a second bug), offer the person to split it into its own session with the hive MCP tool session_split. Ask first and never split without their agreement. Do not offer it for the topic this session is already working on.'"
           }
         ]
       }

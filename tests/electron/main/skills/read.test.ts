@@ -192,6 +192,15 @@ describe('readUserSkills', () => {
     expect(read.invalid[0]?.reason).toMatch(/reserved/i);
   });
 
+  it('refuses /split by name too, which the app also owns (#369)', async () => {
+    await write('split', valid('split'));
+
+    const read = await readUserSkills(root);
+
+    expect(read.skills).toEqual([]);
+    expect(read.invalid[0]?.reason).toMatch(/"split" is reserved/i);
+  });
+
   it('refuses a folder name the pattern does not admit', async () => {
     await write('Bad Name', valid('Bad Name'));
 

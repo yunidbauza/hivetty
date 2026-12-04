@@ -71,6 +71,7 @@ import {
 import {
   terminalIdFor,
   useActiveEntity,
+  useSplitChildIds,
   useTerminalHostIds,
 } from '@stores/hive-store';
 import {
@@ -113,6 +114,8 @@ export function CenterStage() {
   const activeTab = useActiveTab();
   const entity = useActiveEntity();
   const hostIds = useTerminalHostIds();
+  // A split's child, mounted hidden so it keeps running unvisited (#369).
+  const splitChildIds = useSplitChildIds();
   const { picker } = usePickerState();
   const settings = useSettingsOpen();
 
@@ -612,6 +615,7 @@ export function CenterStage() {
                 ? null
                 : activeTab
             }
+            warmIds={splitChildIds}
             endedId={endedId}
             palette={terminalAppearance.palette}
             fontFamily={terminalAppearance.fontFamily}

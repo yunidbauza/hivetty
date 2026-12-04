@@ -27,6 +27,9 @@ const stub = (overrides: Partial<ReceiverClient> = {}): ReceiverClient => ({
   projectAutoMerge: vi.fn(async () => {
     throw new ReceiverError(409, 'auto-merge switching is not wired to this receiver; nothing was changed');
   }),
+  sessionSplit: vi.fn(async () => {
+    throw new ReceiverError(409, 'splitting is not wired to this receiver; nothing was spawned');
+  }),
   ...overrides,
 });
 
@@ -44,6 +47,52 @@ describe('createToolHandlers — listing', () => {
     `agents` (HIVE-127), then `approve` last — the tools a model is meant to
     call ahead of the one only the CLI ever reaches, on its behalf.
   */
+  it('forwards session_split and says the new session opens in the background (#369)', async () => {
+    const sessionSplit = vi.fn(async () => ({ parentId: 'sess-a', mode: 'fork' as const }));
+    const result = await createToolHandlers(stub({ sessionSplit })).callTool('session_split', {
+      topic: 'open the PR',
+      mode: 'fork',
+    });
+
+    expect(sessionSplit).toHaveBeenCalledWith({ topic: 'open the PR', mode: 'fork' });
+    expect(result.isError).toBe(false);
+    expect(textOf(result)).toMatch(/new session is opening in the background/);
+    expect(textOf(result)).toMatch(/stop working on that topic here/);
+  });
+
+  it('passes a brief through in brief mode', async () => {
+    const sessionSplit = vi.fn(async () => ({ parentId: 'sess-a', mode: 'brief' as const }));
+    await createToolHandlers(stub({ sessionSplit })).callTool('session_split', {
+      topic: 't',
+      mode: 'brief',
+      brief: 'found x',
+    });
+
+    expect(sessionSplit).toHaveBeenCalledWith({ topic: 't', mode: 'brief', brief: 'found x' });
+  });
+
+  it('refuses session_split without a topic or a known mode, calling nothing', async () => {
+    const untouched = stub();
+    const handlers = createToolHandlers(untouched);
+    for (const args of [{ mode: 'fork' }, { topic: 't' }, { topic: 't', mode: 'clone' }, { topic: '', mode: 'fork' }]) {
+      const result = await handlers.callTool('session_split', args);
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/session_split needs topic .* and mode/);
+    }
+    expect(untouched.sessionSplit).not.toHaveBeenCalled();
+  });
+
+  it('turns a session_split refusal into a tool error carrying the reason', async () => {
+    const result = await createToolHandlers(stub({
+      sessionSplit: async () => {
+        throw new ReceiverError(409, 'session limit reached (24)');
+      },
+    })).callTool('session_split', { topic: 't', mode: 'fork' });
+
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('session_split: session limit reached (24)');
+  });
+
   it('lists the eighteen shared definitions unchanged', () => {
     const handlers = createToolHandlers(stub());
     expect(handlers.listTools().map((tool) => tool.name)).toEqual([
@@ -65,6 +114,7 @@ describe('createToolHandlers — listing', () => {
       'jira_comment',
       'jira_users',
       'project_auto_merge',
+      'session_split',
       'approve',
     ]);
   });

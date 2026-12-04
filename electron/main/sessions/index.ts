@@ -45,6 +45,8 @@ import {
   type SessionStatusEvent,
   type SessionTerminalEndedEvent,
   type SessionTicketIntentEvent,
+  SessionSplitRefused,
+  type SessionSplitEvent,
   type TerminalEnding,
 } from '@shared/session-contract';
 
@@ -78,6 +80,7 @@ import { createBranchReader, resolveGit, type BranchReaderOptions } from './git'
 import type { SessionHistory } from './history';
 import { livePick, takesEffort } from './live-pick';
 import { createSessionRegistry, type SessionRegistry } from './registry';
+import { splitTask } from './split';
 import { createTitleReader, type TitleReader } from './title';
 
 /**
@@ -116,6 +119,15 @@ export interface SessionsOptions {
    * flow-control window follows the slowest of them; see `PtyIpcOptions`.
    */
   liveSurfaces?: () => Iterable<SurfaceId>;
+  /**
+   * Whether a window on this machine is open to act on a split (#369).
+   *
+   * `session:split` is local-only, so only a window spawns the child. In
+   * server mode there is none, and on macOS it can be closed while sessions
+   * run. Absent means no, so a caller that forgets it refuses rather than
+   * promises a session nothing will open.
+   */
+  localWindow?: () => boolean;
   maxSessions?: number;
   /**
    * The hook pipeline, when the app has one (HIVE-62).
@@ -306,6 +318,18 @@ interface OpenRequest {
    * this run already owns, and its record is kept by `begin` regardless.
    */
   resume?: boolean;
+  /**
+   * The row this session was split from (#369). Recorded in the history as
+   * lineage; with {@link OpenRequest.fork}, the conversation to fork.
+   */
+  parentId?: string;
+  /**
+   * Fork {@link OpenRequest.parentId}'s live conversation rather than start
+   * blank. The uuid is read from this module's own `transcripts` map, never
+   * from the request. A parent with no live conversation degrades to a plain
+   * spawn that still carries the task.
+   */
+  fork?: boolean;
 }
 
 /**
@@ -1123,6 +1147,38 @@ export function createSessions(options: SessionsOptions): Sessions {
       for it — see `armFinish`.
     */
     onDone: (entityId) => armFinish(entityId),
+    /*
+      A split (#369): checked here, spawned by the window. Main does not mint
+      entity ids (see `publishCleared`), so it says what to spawn and the
+      renderer makes the row. The checks are the ones the tool's caller can act
+      on, made before anything is pushed: capacity, which `startProcess` would
+      only find after the renderer had already drawn a row, and a fork with
+      nothing to fork, which would otherwise quietly become a blank session.
+      The caller is the authenticated header, and the receiver has already
+      refused anything that is not a live session.
+    */
+    onSessionSplit: (caller, request) => {
+      if (options.localWindow?.() !== true) {
+        throw new SessionSplitRefused(
+          'no HiveTTY window is open on this machine to start the new session; nothing was spawned. ' +
+            'Tell the person, and keep the topic here until they open the window.',
+        );
+      }
+      if (registry.size() >= maxSessions) {
+        throw new SessionSplitRefused(spawnRefusal({ reason: 'at-capacity', limit: maxSessions }));
+      }
+      if (request.mode === 'fork' && transcripts.get(caller)?.sessionUuid === undefined) {
+        throw new SessionSplitRefused(
+          `session ${caller} has no conversation to fork yet; use mode "brief" instead`,
+        );
+      }
+      send(CH.sessionSplit, {
+        parentId: caller,
+        task: splitTask(request),
+        fork: request.mode === 'fork',
+      } satisfies SessionSplitEvent);
+      return { parentId: caller, mode: request.mode };
+    },
     /*
       Forwarded, and nothing more (HIVE-101). Main has no opinion about the
       boot overlay: the renderer owns the cover, the timeout and the keystroke
@@ -2463,6 +2519,29 @@ export function createSessions(options: SessionsOptions): Sessions {
     const resume = resumeUuid !== undefined;
     const sessionUuid = resumeUuid ?? newSessionUuid();
     /*
+      A fork (#369) copies the parent's conversation under the fresh uuid
+      above. The parent's uuid comes from this module's own live map, never
+      the renderer. A parent with no live conversation degrades to a plain
+      spawn that still carries the task, and so does a harness that cannot
+      resume by id.
+    */
+    /*
+      Claude finds a conversation under its cwd's own directory
+      (`~/.claude/projects/<escaped-cwd>/`), so a parent whose conversation
+      lives under another directory has nothing `--resume` could open there.
+      That is a plain spawn too, rather than a child that dies on
+      "No conversation found". A session is never its own parent.
+    */
+    const parentTranscript =
+      !resume &&
+      request.fork === true &&
+      request.parentId !== undefined &&
+      request.parentId !== request.entityId &&
+      adapter.capabilities.resume === 'by-id'
+        ? transcripts.get(request.parentId)
+        : undefined;
+    const forkFrom = parentTranscript?.cwd === project.path ? parentTranscript.sessionUuid : undefined;
+    /*
       A resume comes back on what the session last ran (Pro #273): the model and effort its meters last reported,
       over the spawn's pick the renderer still holds. Re-checked by `livePick`, because the history is a file on
       disk and the launcher types these unquoted.
@@ -2545,6 +2624,7 @@ export function createSessions(options: SessionsOptions): Sessions {
       ...(request.name === undefined ? {} : { name: request.name }),
       sessionUuid,
       resume,
+      ...(forkFrom === undefined ? {} : { forkFrom }),
       /*
         One file for every session since HIVE-82: nothing in it varies by
         theme any more, because Claude's is pinned to `dark-ansi` and the
@@ -2676,6 +2756,8 @@ export function createSessions(options: SessionsOptions): Sessions {
         ...(request.name === undefined ? {} : { name: request.name }),
         ...(model === undefined ? {} : { model }),
         ...(effort === undefined ? {} : { effort }),
+        // The split's lineage (#369), so a restored child still says what it came from.
+        ...(request.parentId === undefined ? {} : { parentId: request.parentId }),
       },
       { resume },
     );

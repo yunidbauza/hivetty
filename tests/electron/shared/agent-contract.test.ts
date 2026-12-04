@@ -42,6 +42,7 @@ describe('agent-contract', () => {
     // Spelling 'overmind'/'done' here would leave two copies to keep in step.
     expect(RESERVED_AGENT_NAMES).toContain(OVERMIND);
     expect(RESERVED_AGENT_NAMES).toContain(RESERVED_SKILL_NAME);
+    expect(RESERVED_AGENT_NAMES).toContain('split');
   });
 
   /**

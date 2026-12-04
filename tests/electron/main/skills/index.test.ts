@@ -103,7 +103,7 @@ describe('createSkillsRuntime', () => {
     release();
     await first;
 
-    expect(await pluginSkills()).toEqual(['done', 'seeded']);
+    expect(await pluginSkills()).toEqual(['done', 'seeded', 'split']);
 
     const failing = createSkillsRuntime({
       userDataPath,
@@ -123,7 +123,7 @@ describe('createSkillsRuntime', () => {
     const read = await skills.sync();
 
     expect(read.skills.map((s) => s.name)).toEqual(['standup']);
-    expect(await pluginSkills()).toEqual(['done', 'standup']);
+    expect(await pluginSkills()).toEqual(['done', 'split', 'standup']);
   });
 
   it('drops a skill the user deleted on the next sync', async () => {
@@ -133,7 +133,7 @@ describe('createSkillsRuntime', () => {
 
     await skills.remove('standup');
 
-    expect(await pluginSkills()).toEqual(['done']);
+    expect(await pluginSkills()).toEqual(['done', 'split']);
   });
 
   it('starts a session anyway when the plugin cannot be written', async () => {
@@ -185,7 +185,7 @@ describe('createSkillsRuntime', () => {
 
     await Promise.all([first, second]);
 
-    expect(await pluginSkills()).toEqual(['done', 'standup']);
+    expect(await pluginSkills()).toEqual(['done', 'split', 'standup']);
   });
 
   it('lists what the pane renders, invalid skills included', async () => {
@@ -236,7 +236,7 @@ describe('createSkillsRuntime', () => {
         manifest: oneFileManifest(skill('standup')),
       },
     ]);
-    expect(await pluginSkills()).toEqual(['done', 'standup']);
+    expect(await pluginSkills()).toEqual(['done', 'split', 'standup']);
   });
 
   it('creates the skills tree on the first save', async () => {
@@ -253,7 +253,7 @@ describe('createSkillsRuntime', () => {
     const snapshot = await skills.remove('standup');
 
     expect(snapshot.skills).toEqual([]);
-    expect(await pluginSkills()).toEqual(['done']);
+    expect(await pluginSkills()).toEqual(['done', 'split']);
   });
 });
 
@@ -302,7 +302,7 @@ describe('createSkillsRuntime.rename', () => {
     await skills.rename('standup', 'stand-up');
     await skills.write('stand-up', skill('stand-up'));
 
-    expect(await pluginSkills()).toEqual(['done', 'stand-up']);
+    expect(await pluginSkills()).toEqual(['done', 'split', 'stand-up']);
   });
 
   it('answers with a snapshot in which the moved skill is invalid until rewritten', async () => {

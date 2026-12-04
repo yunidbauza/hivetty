@@ -32,6 +32,7 @@ import {
   parsePrLookup,
   parsePrMerge,
   parseProjectAutoMergeRequest,
+  parseSessionSplitRequest,
 } from '@shared/guards';
 import {
   HOOK_HEADER_RUN,
@@ -84,7 +85,14 @@ import {
   type SessionMetrics,
 } from '@shared/metrics-contract';
 import type { PlanUpdate } from '@shared/plan-contract';
-import { sessionNameFromPrompt } from '@shared/session-contract';
+import {
+  SESSION_SPLIT_MAX_BYTES,
+  SESSION_SPLIT_PATH,
+  SessionSplitRefused,
+  sessionNameFromPrompt,
+  type SessionSplitReply,
+  type SessionSplitRequest,
+} from '@shared/session-contract';
 
 import type { HarnessAdapter, HookLane } from '../harness/port';
 import { sessionAdapter, type HarnessRegistry } from '../harness/registry';
@@ -270,6 +278,12 @@ export interface ReceiverOptions {
    * Optional; the default refuses, since "not wired" must never read as done.
    */
   onProjectAutoMerge?: (caller: string, request: ProjectAutoMergeRequest) => ProjectsDirectory;
+  /**
+   * Split a side topic off the calling session into a new one (#369). Throw
+   * `SessionSplitRefused` to refuse with a reason the model reads. Optional;
+   * the default refuses, since "not wired" must never read as spawned.
+   */
+  onSessionSplit?: (caller: string, request: SessionSplitRequest) => SessionSplitReply;
   /**
    * One PR from the GitHub sweep (HIVE-173). Optional for the same reason;
    * the default says the integration is not wired rather than "no such PR".
@@ -560,6 +574,9 @@ export function createReceiver(options: ReceiverOptions): Receiver {
       throw new ProjectAutoMergeRefused(
         'auto-merge switching is not wired to this receiver; nothing was changed',
       );
+    },
+    onSessionSplit = () => {
+      throw new SessionSplitRefused('splitting is not wired to this receiver; nothing was spawned');
     },
     onPrLookup = () =>
       Promise.resolve({ pr: null, reason: 'the GitHub integration is not wired to this receiver' }),
@@ -1066,6 +1083,42 @@ export function createReceiver(options: ReceiverOptions): Receiver {
     }
   }
 
+  /**
+   * `/sessions/split` (#369): **sessions only**. An agent has no terminal and
+   * no conversation a person is watching, so there is nothing for it to split,
+   * and its token must not be able to spawn sessions. The caller is the header,
+   * never the body: the parent is whoever is asking.
+   */
+  function handleSessionSplit(
+    headers: Record<string, string | string[] | undefined>,
+    body: string,
+    truncated: boolean,
+  ): Reply {
+    const refusal = rejectUnlessSession(headers);
+    if (refusal !== null) return refusal;
+
+    if (truncated) {
+      return { status: 413, json: { reason: `body exceeds ${SESSION_SPLIT_MAX_BYTES} bytes` } };
+    }
+
+    const caller = headers[HOOK_HEADER_SESSION] as string;
+    let request: SessionSplitRequest;
+    try {
+      request = parseSessionSplitRequest(body === '' ? {} : JSON.parse(body));
+    } catch (cause) {
+      return { status: 400, json: { reason: describeCause(cause) } };
+    }
+
+    try {
+      return { status: 200, json: onSessionSplit(caller, request) };
+    } catch (cause) {
+      if (cause instanceof SessionSplitRefused) {
+        return { status: 409, json: { reason: cause.message } };
+      }
+      return { status: 500, json: { reason: 'the split could not be started; nothing was spawned' } };
+    }
+  }
+
   /** `/pr` (HIVE-173): a small JSON body, parsed by the shared guard. */
   async function handlePr(
     headers: Record<string, string | string[] | undefined>,
@@ -1438,6 +1491,8 @@ export function createReceiver(options: ReceiverOptions): Receiver {
       projects: async () => unwrap<ProjectsDirectory>(handleProjects(headers)),
       projectAutoMerge: async (request) =>
         unwrap<ProjectsDirectory>(handleProjectAutoMerge(headers, JSON.stringify(request), false)),
+      sessionSplit: async (request) =>
+        unwrap<SessionSplitReply>(handleSessionSplit(headers, JSON.stringify(request), false)),
       pr: async (lookup) =>
         unwrap<PrLookupReply>(await handlePr(headers, JSON.stringify(lookup), false)),
       prMerge: async (request) =>
@@ -1729,6 +1784,8 @@ export function createReceiver(options: ReceiverOptions): Receiver {
             cap: PROJECT_AUTO_MERGE_MAX_BYTES,
             handle: handleProjectAutoMerge,
           },
+          // #369: a split, sessions only, a topic and an optional brief.
+          { path: SESSION_SPLIT_PATH, cap: SESSION_SPLIT_MAX_BYTES, handle: handleSessionSplit },
           { path: PR_PATH, cap: PR_LOOKUP_MAX_BYTES, handle: handlePr },
           // HIVE-409: the merge, a subject and a body under 32 KB.
           { path: PR_MERGE_PATH, cap: PR_MERGE_MAX_BYTES, handle: handlePrMerge },

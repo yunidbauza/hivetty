@@ -106,7 +106,11 @@ import {
   SESSION_MODELS,
   SESSION_NAME_DISPLAY_MAX,
   SESSION_NAME_MAX,
+  SESSION_SPLIT_BRIEF_MAX,
+  SESSION_SPLIT_MODES,
+  SESSION_SPLIT_TOPIC_MAX,
   isSendableSessionName,
+  type SessionSplitRequest,
 } from './session-contract';
 import type {
   SessionNoteRequest,
@@ -117,7 +121,7 @@ import type { ShippedRequest } from './shipped-contract';
 import {
   MAX_BUNDLE_DEPTH,
   MAX_BUNDLE_FILES,
-  RESERVED_SKILL_NAME,
+  RESERVED_SKILL_NAMES,
   SKILL_NAME_PATTERN,
 } from './skills-contract';
 import type {
@@ -367,7 +371,7 @@ export function parseSpawnRequest(input: unknown): SpawnRequest {
     input,
     ['sessionId', 'projectId', 'cols', 'rows'],
     'spawn',
-    ['task', 'model', 'effort', 'name', 'resume'],
+    ['task', 'model', 'effort', 'name', 'resume', 'parentId', 'fork'],
   );
   return {
     sessionId: assertId(raw.sessionId, 'spawn.sessionId'),
@@ -417,6 +421,17 @@ export function parseSpawnRequest(input: unknown): SpawnRequest {
     ...(raw.resume === undefined
       ? {}
       : { resume: assertBoolean(raw.resume, 'spawn.resume') }),
+    /**
+     * A split's parent (#369): an entity id, never a uuid. Main looks the
+     * parent's conversation up in its own live map, so the renderer names a
+     * row and never a transcript.
+     */
+    ...(raw.parentId === undefined
+      ? {}
+      : { parentId: assertId(raw.parentId, 'spawn.parentId') }),
+    ...(raw.fork === undefined
+      ? {}
+      : { fork: assertBoolean(raw.fork, 'spawn.fork') }),
   };
 }
 
@@ -799,6 +814,36 @@ export function parseProjectAutoMergeRequest(input: unknown): ProjectAutoMergeRe
     project: assertId(raw.project, 'projectAutoMerge.project'),
     on: raw.on,
   };
+}
+
+/**
+ * `{ topic, mode, brief? }` for the `session_split` tool (#369).
+ *
+ * The topic is one line of plain text. The brief may carry its own line
+ * breaks, as a comment body does, because main's `splitTask` flattens them
+ * before the child's first prompt reaches `pty:spawn`, whose guard refuses
+ * them. A brief belongs to brief mode alone: sent with a
+ * fork it would be silently dropped, and a model should hear that instead.
+ */
+export function parseSessionSplitRequest(input: unknown): SessionSplitRequest {
+  const raw = assertShape(input, ['topic', 'mode'], 'sessionSplit', ['brief']);
+  const topic = assertText(raw.topic, 'sessionSplit.topic').trim();
+  if (topic === '' || topic.length > SESSION_SPLIT_TOPIC_MAX) {
+    return fail(`sessionSplit.topic: 1 to ${SESSION_SPLIT_TOPIC_MAX} characters`);
+  }
+  const mode = assertOneOf(raw.mode, SESSION_SPLIT_MODES, 'sessionSplit.mode');
+  if (mode === 'fork') {
+    if (raw.brief !== undefined) return fail('sessionSplit.brief: only in brief mode');
+    return { topic, mode };
+  }
+  const brief = raw.brief === undefined ? '' : assertString(raw.brief, 'sessionSplit.brief').trim();
+  if (brief === '' || brief.length > SESSION_SPLIT_BRIEF_MAX) {
+    return fail(`sessionSplit.brief: 1 to ${SESSION_SPLIT_BRIEF_MAX} characters in brief mode`);
+  }
+  if (hasControlCharactersOutsideWhitespace(brief)) {
+    return fail('sessionSplit.brief: control characters are not allowed');
+  }
+  return { topic, mode, brief };
 }
 
 /**
@@ -2512,7 +2557,7 @@ export function parseWatchRequest(input: unknown): WatchRequest {
  * job here is to make a path unrepresentable rather than to sanitise one.
  * Nothing downstream re-checks containment, and nothing downstream needs to.
  *
- * {@link RESERVED_SKILL_NAME} is refused here as well as in the reader because
+ * {@link RESERVED_SKILL_NAMES} are refused here as well as in the reader because
  * the reservation is part of the contract, not an implementation detail of the
  * filesystem layer: the built-in must not be shadowed, whichever way in.
  */
@@ -2522,8 +2567,8 @@ export function assertSkillName(value: unknown, label: string): string {
   if (!SKILL_NAME_PATTERN.test(name)) {
     return fail(`${label}: must be lowercase letters, digits and dashes`);
   }
-  if (name === RESERVED_SKILL_NAME) {
-    return fail(`${label}: "${RESERVED_SKILL_NAME}" is reserved`);
+  if (RESERVED_SKILL_NAMES.includes(name)) {
+    return fail(`${label}: "${name}" is reserved`);
   }
   return name;
 }

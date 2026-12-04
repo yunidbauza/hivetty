@@ -33,6 +33,7 @@ import {
   ReceiverError,
   type ReceiverClient,
 } from '@shared/mcp-contract';
+import { SESSION_SPLIT_PATH, type SessionSplitReply } from '@shared/session-contract';
 
 /**
  * The MCP host's one way to reach the ledger, over HTTP (HIVE-112).
@@ -174,5 +175,7 @@ export function createReceiverClient({
     jiraUsers: (request) => call<JiraResult<JiraUser[]>>(JIRA_USERS_PATH, request),
     // Retro B: a small body; a refusal arrives as a 409 and its reason.
     projectAutoMerge: (request) => call<ProjectsDirectory>(PROJECT_AUTO_MERGE_PATH, request),
+    // #369: sessions only; capacity and "nothing to fork" arrive as a 409 and its reason.
+    sessionSplit: (request) => call<SessionSplitReply>(SESSION_SPLIT_PATH, request),
   };
 }

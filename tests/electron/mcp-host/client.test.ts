@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AGENTS_PATH } from '@shared/agent-contract';
 import { PROJECT_AUTO_MERGE_PATH, PROJECTS_PATH } from '@shared/config-contract';
+import { SESSION_SPLIT_PATH } from '@shared/session-contract';
 import { PR_MERGE_PATH, PR_PATH } from '@shared/github-contract';
 import { JIRA_COMMENT_PATH, JIRA_GET_PATH, JIRA_TRANSITION_PATH, JIRA_USERS_PATH } from '@shared/jira-contract';
 import { HOOK_HEADER_SESSION, HOOK_HEADER_TOKEN } from '@shared/hook-contract';
@@ -285,6 +286,30 @@ describe('the Jira calls (HIVE-174)', () => {
       expect(JSON.parse(init.body as string)).toEqual(request);
       expect(init.headers).toMatchObject({ [HOOK_HEADER_SESSION]: 'sess-a', [HOOK_HEADER_TOKEN]: 'tok-1' });
     }
+  });
+});
+
+describe('sessionSplit (#369)', () => {
+  it('posts the request to its own route and returns the reply', async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(200, { parentId: 'sess-a', mode: 'fork' }));
+
+    expect(await client(fetchImpl as never).sessionSplit({ topic: 't', mode: 'fork' })).toEqual({
+      parentId: 'sess-a',
+      mode: 'fork',
+    });
+
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`http://127.0.0.1:4100${SESSION_SPLIT_PATH}`);
+    expect(JSON.parse(init.body as string)).toEqual({ topic: 't', mode: 'fork' });
+    expect(init.headers).toMatchObject({ [HOOK_HEADER_SESSION]: 'sess-a', [HOOK_HEADER_TOKEN]: 'tok-1' });
+  });
+
+  it("carries a refusal's reason as a ReceiverError", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse(409, { reason: 'session limit reached (24)' }));
+
+    await expect(client(fetchImpl as never).sessionSplit({ topic: 't', mode: 'fork' })).rejects.toThrow(
+      new ReceiverError(409, 'session limit reached (24)'),
+    );
   });
 });
 

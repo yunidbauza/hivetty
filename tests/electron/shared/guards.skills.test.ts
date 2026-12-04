@@ -66,6 +66,8 @@ describe('parseSkillNameRequest', () => {
 
   it('refuses the reserved name, so the built-in cannot be shadowed', () => {
     expect(() => parseSkillNameRequest({ name: 'done' })).toThrow(/reserved/i);
+    // #369: `/hive:split` is the app's too.
+    expect(() => parseSkillNameRequest({ name: 'split' })).toThrow(/"split" is reserved/i);
   });
 
   it('refuses an empty name', () => {

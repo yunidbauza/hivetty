@@ -28,7 +28,7 @@ export const BRIDGE_AGENTS_KEYS = [
 ] as const satisfies readonly (keyof HiveBridge['agents'])[];
 
 export const BRIDGE_SESSION_KEYS = [
-  'onStatus', 'onName', 'onCleared', 'onFinished', 'onReady', 'onBranch', 'onTicketIntent',
+  'onStatus', 'onName', 'onCleared', 'onFinished', 'onReady', 'onBranch', 'onTicketIntent', 'onSplit',
   'onMetrics', 'onForeground', 'onTerminalEnded', 'history', 'note', 'pr',
 ] as const satisfies readonly (keyof HiveBridge['session'])[];
 
