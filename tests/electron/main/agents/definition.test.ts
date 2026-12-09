@@ -280,6 +280,52 @@ describe('parseAgent — refusals', () => {
     );
   });
 
+  describe('Slack without mcp: [slack]', () => {
+    const NO_MCP = GOOD.replace('mcp: [slack]\n', '').replace(
+      'on: [ledger, slack.mention, slack.channel:#incorp-dev]',
+      'on: [ledger]',
+    );
+    const REASON =
+      'Add slack here: tools or wake.on reach for Slack, and without it no Slack tool exists in the run.';
+
+    it('refuses a Slack tool grant with no slack server', () => {
+      expect(
+        problems(NO_MCP.replace('tools: [Read, Grep, WebFetch]', 'tools: [mcp__slack__*, Read]')),
+      ).toEqual([{ field: 'mcp', reason: REASON }]);
+    });
+
+    it('refuses a Slack grant held in grants: too', () => {
+      expect(
+        problems(
+          NO_MCP.replace(
+            'tools: [Read, Grep, WebFetch]',
+            'tools: [Read]\ngrants: [mcp__slack__slack_read_channel]',
+          ),
+        ),
+      ).toEqual([{ field: 'mcp', reason: REASON }]);
+    });
+
+    it('refuses slack.mention, a search that needs the server', () => {
+      expect(
+        problems(NO_MCP.replace('on: [ledger]', 'on: [ledger, slack.mention]')),
+      ).toEqual([{ field: 'mcp', reason: REASON }]);
+    });
+
+    it('accepts push-only Slack wakes, which the bridge delivers', () => {
+      expect(
+        definition(
+          NO_MCP.replace('on: [ledger]', 'on: [slack.app_mention, slack.channel:#incorp-dev]'),
+        ).mcp,
+      ).toEqual([]);
+    });
+
+    it('accepts a Slack grant once mcp names slack', () => {
+      expect(
+        definition(GOOD.replace('tools: [Read, Grep, WebFetch]', 'tools: [mcp__slack__*]')).tools,
+      ).toEqual(['mcp__slack__*']);
+    });
+  });
+
   it('refuses an autonomy outside the union', () => {
     expect(
       problems(GOOD.replace('autonomy: ask', 'autonomy: whatever')),
