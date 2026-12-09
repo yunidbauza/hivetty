@@ -49,6 +49,7 @@ import type {
   SessionEffort,
   SessionModel,
 } from '@shared/session-contract';
+import { SLACK_SERVER_KEY, SLACK_TOOL_PREFIX } from '@shared/slack-contract';
 
 import { inQuiet, minutesOf } from './wake-schedule';
 
@@ -362,6 +363,34 @@ export function parseAgent(source: string, ctx: ParseContext): ParseResult {
 
   // A card's grants are held exactly as a tools: entry is (HIVE-409); kept apart only in the file, so seed updates to tools: reach it.
   const tools = [...new Set([...written, ...granted])];
+
+  /*
+    Slack reached for, but never plugged in.
+
+    Every wake runs under `--strict-mcp-config`, so a server `mcp:` does not
+    name does not exist in the run. A `mcp__slack__*` grant or a
+    `slack.mention` search without it is an agent that wakes, finds no Slack
+    tool, and says so, every interval, at full price. It also slips past the
+    scheduler's signed-out skip, which gates on `mcp:` naming slack. Refused
+    here so the agent stays off the timer until the file says what it means.
+
+    `slack.app_mention` and `slack.channel:` are left alone: the Socket Mode
+    bridge delivers those, and an agent may act on the event without the server.
+  */
+  const wakeOn = parseList(shaped('wake.on') ?? '[]') ?? [];
+  const reachesSlack =
+    tools.some((tool) => tool.startsWith(SLACK_TOOL_PREFIX)) ||
+    wakeOn.includes('slack.mention');
+
+  const mcpProblem = problems.some((problem) => problem.field === 'mcp');
+
+  if (reachesSlack && !mcpProblem && !mcp.includes(SLACK_SERVER_KEY)) {
+    problems.push({
+      field: 'mcp',
+      reason:
+        'Add slack here: tools or wake.on reach for Slack, and without it no Slack tool exists in the run.',
+    });
+  }
 
   /*
     The shared `number` rule accepts `1.5`, and a cap of one and a half runs
