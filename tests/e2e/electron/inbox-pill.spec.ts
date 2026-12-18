@@ -143,8 +143,22 @@ test('an ask rises without taking the keyboard, stays until handled, and is answ
     await page.screenshot({ path: testInfo.outputPath('inbox-drawer-leaving.png') });
     await expect(leaving).toBeHidden({ timeout: 4000 });
 
+    // A click outside it closes the drawer, not only its ✕, but never over a typed answer.
+    const home = page
+      .getByRole('navigation', { name: 'Places' })
+      .getByRole('button', { name: 'Home', exact: true });
+    await drawer.getByRole('button', { name: 'Other…' }).click();
+    const answer = drawer.getByRole('textbox', { name: 'Your answer' });
+    await answer.fill('later');
+    await home.click();
+    await expect(drawer).toBeVisible();
+    await expect(answer).toHaveValue('later');
+    await page.screenshot({ path: testInfo.outputPath('inbox-drawer-kept-answer.png') });
+    await answer.fill('');
+    await home.click();
+    await expect(drawer).toBeHidden();
+
     // One left: the pill is the count alone, and answering in the stack empties the corner.
-    await drawer.getByRole('button', { name: 'Close the inbox' }).click();
     const last = page.getByRole('button', { name: 'Inbox, 1 needs you' });
     await expect(page.getByRole('button', { name: 'Open all' })).toHaveCount(0);
     await last.click();
