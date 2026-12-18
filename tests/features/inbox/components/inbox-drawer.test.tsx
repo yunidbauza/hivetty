@@ -127,6 +127,58 @@ describe('InboxDrawer (HIVE-198)', () => {
     expect(useUiStore.getState().inboxDrawer.open).toBe(false);
   });
 
+  it('a click outside leaves it open while a card holds a typed answer, and the answer stays', async () => {
+    useUiStore.getState().openInboxDrawer();
+    render(
+      <>
+        <button type="button">elsewhere</button>
+        <InboxDrawer onStage={null} />
+      </>,
+    );
+    await userEvent.click(screen.getAllByRole('button', { name: 'Other…' })[0]!);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Your answer' }), 'not yet');
+    await userEvent.click(screen.getByRole('button', { name: 'elsewhere' }));
+    expect(useUiStore.getState().inboxDrawer.open).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'Your answer' })).toHaveValue('not yet');
+  });
+
+  it('an emptied answer no longer holds it: a click outside closes it', async () => {
+    useUiStore.getState().openInboxDrawer();
+    render(
+      <>
+        <button type="button">elsewhere</button>
+        <InboxDrawer onStage={null} />
+      </>,
+    );
+    await userEvent.click(screen.getAllByRole('button', { name: 'Other…' })[0]!);
+    const answer = screen.getByRole('textbox', { name: 'Your answer' });
+    await userEvent.type(answer, 'x');
+    await userEvent.clear(answer);
+    await userEvent.click(screen.getByRole('button', { name: 'elsewhere' }));
+    expect(useUiStore.getState().inboxDrawer.open).toBe(false);
+  });
+
+  it('a click outside leaves it open while a draft is being edited', async () => {
+    seedLedger([
+      { ...askEntry('a1'), meta: { options: ['approve', 'edit', 'reject'], quote: 'Merging now.' } },
+      askEntry('a2'),
+    ]);
+    // seedLedger resets the store, notifications with it.
+    useHiveStore.getState().hydrateNotifs([askRow('a1'), askRow('a2')]);
+    useUiStore.getState().openInboxDrawer();
+    render(
+      <>
+        <button type="button">elsewhere</button>
+        <InboxDrawer onStage={null} />
+      </>,
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'edit' }));
+    expect(screen.getByRole('textbox', { name: 'Edit the draft' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'elsewhere' }));
+    expect(useUiStore.getState().inboxDrawer.open).toBe(true);
+    expect(screen.getByRole('textbox', { name: 'Edit the draft' })).toHaveValue('Merging now.');
+  });
+
   it('opened from the pill, focus moves into it, and goes back on close', () => {
     const before = document.createElement('button');
     document.body.append(before);

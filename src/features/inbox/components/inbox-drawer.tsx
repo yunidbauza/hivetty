@@ -15,6 +15,13 @@ interface InboxDrawerProps {
   onStage: string | null;
 }
 
+/** A draft open for editing, or any text field with something typed in it. */
+const holdsUnsent = (drawer: HTMLElement): boolean =>
+  drawer.querySelector('textarea') !== null ||
+  Array.from(drawer.querySelectorAll<HTMLInputElement>('input:not([type]), input[type="text"]')).some(
+    (input) => input.value !== '',
+  );
+
 const plural = (n: number, one: string): string => `${String(n)} ${one}${n === 1 ? '' : 's'}`;
 
 /**
@@ -57,7 +64,9 @@ export function InboxDrawer({ onStage }: InboxDrawerProps) {
     Esc closes, from anywhere inside. A listener on the element rather than an
     `onKeyDown` prop: the aside is a dialog region, not a control.
     A press anywhere outside closes it too, caught in the capture phase so a
-    terminal that stops its own mouse events still lets it through.
+    terminal that stops its own mouse events still lets it through. Not while
+    a card holds unsent words (a draft open for editing, a typed answer):
+    closing unmounts the cards, and their edit state goes with them.
   */
   useEffect(() => {
     const drawer = ref.current;
@@ -66,7 +75,9 @@ export function InboxDrawer({ onStage }: InboxDrawerProps) {
       if (event.key === 'Escape') closeInboxDrawer();
     };
     const onPointer = (event: PointerEvent) => {
-      if (!(event.target instanceof Node && drawer.contains(event.target))) closeInboxDrawer();
+      if (event.target instanceof Node && drawer.contains(event.target)) return;
+      if (holdsUnsent(drawer)) return;
+      closeInboxDrawer();
     };
     drawer.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer, true);
