@@ -113,6 +113,20 @@ describe('InboxDrawer (HIVE-198)', () => {
     expect(useUiStore.getState().inboxDrawer.open).toBe(false);
   });
 
+  it('a click outside closes it, a click inside does not', async () => {
+    useUiStore.getState().openInboxDrawer();
+    render(
+      <>
+        <button type="button">elsewhere</button>
+        <InboxDrawer onStage={null} />
+      </>,
+    );
+    await userEvent.click(screen.getByText('2 asks · 1 session'));
+    expect(useUiStore.getState().inboxDrawer.open).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: 'elsewhere' }));
+    expect(useUiStore.getState().inboxDrawer.open).toBe(false);
+  });
+
   it('opened from the pill, focus moves into it, and goes back on close', () => {
     const before = document.createElement('button');
     document.body.append(before);

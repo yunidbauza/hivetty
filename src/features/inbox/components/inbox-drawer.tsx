@@ -56,6 +56,8 @@ export function InboxDrawer({ onStage }: InboxDrawerProps) {
   /*
     Esc closes, from anywhere inside. A listener on the element rather than an
     `onKeyDown` prop: the aside is a dialog region, not a control.
+    A press anywhere outside closes it too, caught in the capture phase so a
+    terminal that stops its own mouse events still lets it through.
   */
   useEffect(() => {
     const drawer = ref.current;
@@ -63,8 +65,15 @@ export function InboxDrawer({ onStage }: InboxDrawerProps) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') closeInboxDrawer();
     };
+    const onPointer = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && drawer.contains(event.target))) closeInboxDrawer();
+    };
     drawer.addEventListener('keydown', onKey);
-    return () => drawer.removeEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer, true);
+    return () => {
+      drawer.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer, true);
+    };
   }, [open, closeInboxDrawer]);
 
   if (!open) return null;
